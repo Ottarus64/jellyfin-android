@@ -127,7 +127,8 @@ fun get(path: String, method: String = "GET", body: ByteArray? = null, headers: 
     val code = c.responseCode
     val stream = if (code >= 400) c.errorStream else c.inputStream
     val b = stream?.use { it.readBytes() } ?: ByteArray(0)
-    return Res(code, b, c.headerFields.filterKeys { it != null })
+    // Kopfzeilen ohne Groß-/Kleinschreibung (der Test-Server schreibt z. B. „Content-encoding“)
+    return Res(code, b, java.util.TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER).apply { c.headerFields.forEach { (k, v) -> if (k != null) put(k, v) } })
 }
 
 var failures = 0
@@ -166,8 +167,8 @@ fun main() {
     val e2 = get("/echo", "POST", bigPost); check("POST 9 MB (durchgereicht)", sha(e2.body) == sha(bigPost), e2.body.size)
     val hd = get("/headers", headers = mapOf("X-Emby-Authorization" to "MediaBrowser Token=\"abc\"")); check("Kopfzeilen + Host des Ziels", String(hd.body) == "host=127.0.0.1:$pA;x=MediaBrowser Token=\"abc\"", String(hd.body))
     val rd = get("/redirect"); check("Weiterleitung umgeschrieben", rd.code == 302 && rd.headers["Location"]?.first() == RsConnection.PROXY_URL + "/hello", rd.headers["Location"])
-    val gz = get("/gz", headers = mapOf("Accept-Encoding" to "gzip")); check("gzip durchgereicht", gz.headers["Content-Encoding"]?.first() == "gzip" && java.util.zip.GZIPInputStream(gz.body.inputStream()).readBytes().decodeToString() == "gepackt-A", gz.headers["Content-Encoding"])
-    val rg = get("/range", headers = mapOf("Range" to "bytes=1000-1999")); check("Teilbereich 206", rg.code == 206 && rg.body.contentEquals(BIG.copyOfRange(1000, 2000)) && rg.headers["Content-Range"]?.first() == "bytes 1000-1999/${BIG.size}", rg.code)
+    val gz = get("/gz", headers = mapOf("Accept-Encoding" to "gzip")); check("gzip durchgereicht", gz.headers["Content-Encoding"]?.first() == "gzip" && runCatching { java.util.zip.GZIPInputStream(gz.body.inputStream()).readBytes().decodeToString() }.getOrNull() == "gepackt-A", "${gz.headers} / ${gz.body.size} B: ${String(gz.body).take(30)}")
+    val rg = get("/range", headers = mapOf("Range" to "bytes=1000-1999")); check("Teilbereich 206", rg.code == 206 && rg.body.contentEquals(BIG.copyOfRange(1000, 2000)) && rg.headers["Content-Range"]?.first() == "bytes 1000-1999/${BIG.size}", "${rg.code} ${rg.headers} ${rg.body.size} B")
     val nf = get("/gibtsnicht"); check("404 durchgereicht", nf.code == 404 && String(nf.body) == "nicht da", nf.code)
     val head = get("/big", "HEAD"); check("HEAD ohne Inhalt", head.code == 200 && head.body.isEmpty(), head.body.size)
 

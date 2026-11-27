@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -84,8 +85,11 @@ object RsConnection {
     /** MainActivity: Server wechseln (z. B. beim Ein- und Ausschalten) */
     @Volatile var switchServerHook: ((String) -> Unit)? = null
 
+    // Prüfen immer über eine frische Verbindung: eine alte aus dem Vorrat (z. B. noch aus dem WLAN) wäre nach einem
+    // Netzwechsel tot und ließe einen erreichbaren Server wie offline aussehen
     private val probeClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .retryOnConnectionFailure(false)
             .followRedirects(true)
             .build()
@@ -263,7 +267,7 @@ object RsConnection {
                 .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .callTimeout(timeoutMs + 500, TimeUnit.MILLISECONDS)
                 .build()
-            val request = Request.Builder().url("$base/System/Info/Public").header("Accept", "application/json").build()
+            val request = Request.Builder().url("$base/System/Info/Public").header("Accept", "application/json").header("Connection", "close").build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val json = JSONObject(response.body?.string().orEmpty())
