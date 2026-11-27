@@ -1,19 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Romeserver: Logo wie im Intro (Ring hell, Dreieck Terrakotta-Verlauf) – erzeugt aus romeserver-extras.js -->
+<!-- Romeserver: Startbild-Zeichen wie das Startbild der Webseite – erzeugt aus romeserver-extras.js -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
+    <!-- Lage muss zu SplashHandoff.kt passen (LOGO_SCALE / LOGO_TX / LOGO_TY) -->
     <group android:translateX="302.08" android:translateY="291.08" android:scaleX="0.82" android:scaleY="0.82">
-        <path android:fillColor="#D4D5D9" android:pathData="M256,23.3C194.44,23.3-3.82,382.73,26.41,443.43s429.34,60,459.24,0S317.62,23.3,256,23.3ZM406.51,390.76c-19.59,39.33-281.08,39.77-300.89,0S215.71,115.48,256.06,115.48,426.1,351.42,406.51,390.76Z" />
+        <path android:fillType="evenOdd" android:pathData="M256,23.3C194.44,23.3-3.82,382.73,26.41,443.43s429.34,60,459.24,0S317.62,23.3,256,23.3ZM406.51,390.76c-19.59,39.33-281.08,39.77-300.89,0S215.71,115.48,256.06,115.48,426.1,351.42,406.51,390.76Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="23.3" android:endX="0" android:endY="488.7">
+                    <item android:offset="0" android:color="#FFECEDF0" />
+                    <item android:offset="1" android:color="#FFB9BBC2" />
+                </gradient>
+            </aapt:attr>
+        </path>
         <path android:pathData="M256,201.62c-20.44,0-86.23,119.29-76.2,139.43s142.48,19.92,152.4,0S276.47,201.63,256,201.62Z">
             <aapt:attr name="android:fillColor">
-                <gradient android:type="linear" android:startX="186" android:startY="214" android:endX="330" android:endY="350">
-                    <item android:offset="0.05" android:color="#F1BCAA" />
-                    <item android:offset="0.5" android:color="#D97757" />
-                    <item android:offset="1" android:color="#BD5D3A" />
+                <gradient android:type="linear" android:startX="200" android:startY="205" android:endX="320" android:endY="350">
+                    <item android:offset="0" android:color="#FFEE9A78" />
+                    <item android:offset="0.55" android:color="#FFD97757" />
+                    <item android:offset="1" android:color="#FFB9573A" />
                 </gradient>
             </aapt:attr>
         </path>

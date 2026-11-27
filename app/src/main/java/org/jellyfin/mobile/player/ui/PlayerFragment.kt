@@ -128,6 +128,9 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
                 requireActivity().requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
 
+            // Romeserver: Intro ohne Steuerelemente, nur mit Hinweis unten
+            setIntroMode(viewModel.queueManager.isIntro(mediaSource))
+
             // Update title and player menus
             toolbar.title = mediaSource.getName(requireContext())
             playerMenus?.onQueueItemChanged(mediaSource, viewModel.queueManager.hasNext())
@@ -292,6 +295,33 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     }
 
     /**
+     * Romeserver: läuft gerade ein Intro (Vorspann aus dem Kino-Modus)?
+     * Dann gibt es keine Steuerelemente und keine Gesten – nur unten „Intro wird abgespielt…“. Zurück beendet wie gewohnt.
+     */
+    var introPlaying = false
+        private set
+
+    private fun setIntroMode(intro: Boolean) {
+        val label = _playerBinding?.introLabel ?: return
+        if (intro == introPlaying) return
+        introPlaying = intro
+        if (intro) {
+            playerView.hideController()
+            playerView.useController = false
+            label.animate().cancel()
+            label.alpha = 0f
+            label.isVisible = true
+            label.animate().alpha(1f).setStartDelay(INTRO_LABEL_DELAY_MS).setDuration(INTRO_LABEL_FADE_MS).start()
+        } else {
+            label.animate().cancel()
+            label.animate().alpha(0f).setStartDelay(0).setDuration(INTRO_LABEL_FADE_MS).withEndAction { label.isVisible = false }.start()
+            val inPip = AndroidVersion.isAtLeastN && activity?.isInPictureInPictureMode == true
+            playerView.useController = !inPip && !playerLockScreenHelper.isLocked
+            playerView.hideController()
+        }
+    }
+
+    /**
      * If true, the player controls will show indefinitely
      */
     fun suppressControllerAutoHide(suppress: Boolean) {
@@ -409,7 +439,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
-        playerView.useController = !isInPictureInPictureMode
+        playerView.useController = !isInPictureInPictureMode && !introPlaying
         if (isInPictureInPictureMode) {
             playerMenus?.dismissPlaybackInfo()
             playerLockScreenHelper.hideUnlockButton()
@@ -455,5 +485,10 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
     fun setPlayerMenuHelper(menuHelper: PlayerMenuHelper) {
         viewModel.setPlayerMenuHelper(menuHelper)
+    }
+
+    private companion object {
+        const val INTRO_LABEL_DELAY_MS = 150L
+        const val INTRO_LABEL_FADE_MS = 350L
     }
 }

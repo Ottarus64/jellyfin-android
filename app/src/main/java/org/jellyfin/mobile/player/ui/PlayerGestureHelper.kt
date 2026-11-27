@@ -394,6 +394,8 @@ class PlayerGestureHelper(
     init {
         @Suppress("ClickableViewAccessibility")
         playerView.setOnTouchListener { _, event ->
+            // Romeserver: während des Intros keine Gesten (kein Entsperren-Knopf, keine Helligkeit/Lautstärke, kein Spulen)
+            if (fragment.introPlaying) return@setOnTouchListener true
             if (playerView.useController) {
                 when (event.pointerCount) {
                     1 -> gestureDetector.onTouchEvent(event)

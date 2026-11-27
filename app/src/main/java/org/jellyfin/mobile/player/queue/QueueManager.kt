@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.mobile.data.dao.DownloadDao
 import org.jellyfin.mobile.downloads.DownloadFileType
 import org.jellyfin.mobile.player.PlayerException
@@ -26,8 +27,10 @@ import org.jellyfin.mobile.player.source.PlaybackDetails
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.systemApi
+import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.api.client.extensions.videosApi
 import org.jellyfin.sdk.api.operations.VideosApi
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaProtocol
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamProtocol
@@ -54,6 +57,9 @@ class QueueManager(
     private var currentQueue: List<UUID> = emptyList()
     private var currentQueueIndex: Int = 0
 
+    /** Romeserver: Vorspann-Videos (Kino-Modus „Intros“) am Anfang der Warteschlange. */
+    private var introIds: Set<UUID> = emptySet()
+
     private var playbackRetries = 0
     private var lastPlaybackError = 0L
 
@@ -73,6 +79,7 @@ class QueueManager(
         currentQueue = playOptions.ids
         currentQueueIndex = playOptions.startIndex
         resetPlaybackFallback()
+        introIds = if (playOptions.playFromDownloads == true) emptySet() else detectIntros(playOptions)
 
         val itemId = when {
             currentQueue.isNotEmpty() -> currentQueue[currentQueueIndex]
@@ -108,6 +115,41 @@ class QueueManager(
         }
 
         return null
+    }
+
+    /**
+     * Romeserver: Ist das gerade gespielte Video ein Vorspann (Intro aus dem Kino-Modus)?
+     * Folgen und Filme sind nie ein Intro – auch wenn die Erkennung unten sie fälschlich vorgemerkt hätte.
+     */
+    fun isIntro(mediaSource: JellyfinMediaSource?): Boolean {
+        mediaSource ?: return false
+        if (mediaSource.itemId !in introIds) return false
+        val type = mediaSource.item?.type
+        return type != BaseItemKind.EPISODE && type != BaseItemKind.MOVIE && type != BaseItemKind.MUSIC_VIDEO
+    }
+
+    /**
+     * Romeserver: jellyfin-web stellt die Intros einfach vor das eigentliche Video in die Warteschlange.
+     * Welche Einträge das sind, verrät der Server: seine Intro-Liste für das eigentliche Video (an Position 1, 2 oder 3)
+     * passt zu den Einträgen davor.
+     */
+    private suspend fun detectIntros(playOptions: PlayOptions): Set<UUID> {
+        if (currentQueue.size < 2 || currentQueueIndex != 0) return emptySet()
+        if (playOptions.startPosition?.isPositive() == true) return emptySet()
+        return withTimeoutOrNull(INTRO_LOOKUP_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) {
+                for (main in 1..minOf(MAX_INTROS, currentQueue.size - 1)) {
+                    val intros = runCatching {
+                        apiClient.userLibraryApi.getIntros(itemId = currentQueue[main]).content.items.orEmpty()
+                    }.getOrNull() ?: break
+                    val before = currentQueue.subList(0, main)
+                    if (intros.isNotEmpty() && (intros.size == main || intros.any { it.id in before })) {
+                        return@withContext before.toSet()
+                    }
+                }
+                emptySet()
+            }
+        } ?: emptySet()
     }
 
     private suspend fun startDownloadPlayback(
@@ -504,5 +546,7 @@ class QueueManager(
     companion object {
         private const val MAX_PLAYBACK_RETRIES = 3
         private const val PLAYBACK_RETRY_RESET_MS = 30_000L
+        private const val MAX_INTROS = 3
+        private const val INTRO_LOOKUP_TIMEOUT_MS = 2500L
     }
 }

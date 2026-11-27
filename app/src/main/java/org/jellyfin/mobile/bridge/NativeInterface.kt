@@ -19,6 +19,7 @@ import org.jellyfin.mobile.BuildConfig
 import org.jellyfin.mobile.events.ActivityEvent
 import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
+import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.Constants.EXTRA_ALBUM
 import org.jellyfin.mobile.utils.Constants.EXTRA_ARTIST
@@ -75,6 +76,16 @@ class NativeInterface(private val context: Context) : KoinComponent {
 
     @JavascriptInterface
     fun hasChromecast(): Boolean = BuildConfig.IS_PROPRIETARY
+
+    /** Romeserver: Lage des Startbild-Zeichens für das Startbild der Webseite (JSON oder ""), siehe SplashHandoff */
+    @JavascriptInterface
+    fun romeserverSplashRect(): String = SplashHandoff.rect()
+
+    /** Romeserver: Startbild der Webseite steht (seamless = an derselben Stelle wie das der App) */
+    @JavascriptInterface
+    fun romeserverSplashShown(seamless: Boolean) {
+        SplashHandoff.webShown(seamless)
+    }
 
     @JavascriptInterface
     fun enableFullscreen(): Boolean {

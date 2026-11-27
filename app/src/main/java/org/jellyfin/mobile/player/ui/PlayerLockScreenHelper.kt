@@ -33,7 +33,12 @@ class PlayerLockScreenHelper(
         }
     }
 
+    /** Romeserver: Bildschirm gesperrt? (damit nach dem Intro die Steuerung gesperrt bleibt) */
+    var isLocked = false
+        private set
+
     fun lockScreen() {
+        isLocked = true
         playerView.useController = false
         orientationListener.disable()
         playerFragment.requireActivity().lockOrientation()
@@ -41,6 +46,7 @@ class PlayerLockScreenHelper(
     }
 
     private fun unlockScreen() {
+        isLocked = false
         hideUnlockButton()
         val activity = playerFragment.requireActivity()
         if (activity.isAutoRotateOn()) {

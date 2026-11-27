@@ -32,6 +32,7 @@ import org.jellyfin.mobile.bridge.MediaSegments
 import org.jellyfin.mobile.bridge.NativeInterface
 import org.jellyfin.mobile.bridge.NativePlayer
 import org.jellyfin.mobile.data.entity.ServerEntity
+import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.databinding.FragmentWebviewBinding
 import org.jellyfin.mobile.setup.ConnectFragment
 import org.jellyfin.mobile.utils.AndroidVersion
@@ -96,6 +97,7 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
             mainViewModel,
         ) {
             override fun onConnectedToWebapp() {
+                SplashHandoff.onConnected()
                 val webViewBinding = webViewBinding ?: return
                 val webView = webViewBinding.webView
                 webView.removeCallbacks(timeoutRunnable)
@@ -151,6 +153,12 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
                 )
             }
         }
+
+        // Romeserver: keine Bildlaufleisten (die Seite scrollt wie eine App)
+        webView.isVerticalScrollBarEnabled = false
+        webView.isHorizontalScrollBarEnabled = false
+        // Romeserver: Startbild-Übergabe an die Webseite (SplashHandoff)
+        SplashHandoff.attachWebView(webView)
 
         // Setup WebView
         webView.initialize()
@@ -244,6 +252,7 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
     }
 
     private fun onSelectServer(error: Boolean = false) = runOnUiThread {
+        SplashHandoff.release(fade = true)
         val activity = activity
         if (activity != null && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
             val extras = when {
