@@ -36,6 +36,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.BuildConfig
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.AppPreferences
@@ -421,8 +422,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         val chapterMarkings = playerMenuHelper?.chapterMarkings?.markings ?: emptyList()
 
         startPositions.zip(chapterMarkings).forEach { (pos, marking) ->
-            val color = if (playbackPosition >= pos) R.color.jellyfin_accent else R.color.playback_timebar_unplayed
-            marking.setColor(color)
+            // Romeserver: gesehene Kapitel in der Theme-Farbe
+            if (playbackPosition >= pos) marking.setColorInt(RomeserverTheme.accent()) else marking.setColor(R.color.playback_timebar_unplayed)
         }
     }
 

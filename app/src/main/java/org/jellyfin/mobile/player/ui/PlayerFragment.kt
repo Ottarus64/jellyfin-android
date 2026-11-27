@@ -40,6 +40,7 @@ import org.jellyfin.mobile.player.PlayerViewModel
 import org.jellyfin.mobile.player.interaction.PlayOptions
 import org.jellyfin.mobile.player.interaction.PlayerWebPreferences
 import org.jellyfin.mobile.player.ui.playermenuhelper.PlayerMenuHelper
+import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.utils.AndroidVersion
 import org.jellyfin.mobile.utils.BackPressInterceptor
 import org.jellyfin.mobile.utils.Constants
@@ -110,7 +111,9 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         viewModel.playerState.observe(this) { playerState ->
             val isPlaying = viewModel.playerOrNull?.isPlaying == true
             requireActivity().window.keepScreenOn = isPlaying
-            loadingIndicator.isVisible = playerState == Player.STATE_BUFFERING
+            // Romeserver: kein Ladekreis im Intro und beim Übergang vom Intro zum Video (das letzte Bild bleibt stehen)
+            if (playerState == Player.STATE_READY) introHandover = false
+            loadingIndicator.isVisible = playerState == Player.STATE_BUFFERING && !introPlaying && !introHandover
         }
         viewModel.decoderType.observe(this) { type ->
             playerMenus?.updatedSelectedDecoder(type)
@@ -210,6 +213,14 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
         // Create playback menus
         playerMenus = PlayerMenus(this, playerBinding, playerControlsBinding)
+        playerView.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { visibility ->
+                playerMenus?.onControllerVisibilityChanged(visibility == View.VISIBLE)
+            },
+        )
+
+        // Romeserver: Farben der gewählten Theme-Farbe (von der Webseite gemeldet)
+        RomeserverTheme.applyToPlayer(playerBinding, playerControlsBinding)
 
         // Set controller timeout
         suppressControllerAutoHide(false)
@@ -301,6 +312,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
      */
     var introPlaying = false
         private set
+    private var introHandover = false
 
     private val hideIntroHintAction = Runnable { showIntroHint(false) }
 
@@ -312,6 +324,8 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             playerView.useController = false
         } else {
             showIntroHint(false)
+            introHandover = true
+            loadingIndicator.isVisible = false
             val inPip = AndroidVersion.isAtLeastN && activity?.isInPictureInPictureMode == true
             playerView.useController = !inPip && !playerLockScreenHelper.isLocked
             playerView.hideController()

@@ -86,6 +86,11 @@ class PlayerMenus(
         skipMediaSegmentButton = SkipMediaSegmentButton(skipSegmentButton, fragment::onSkipMediaSegment),
     )
 
+    /** Romeserver: Steuerelemente ein/aus – „Überspringen“ ist dann wieder sichtbar */
+    fun onControllerVisibilityChanged(visible: Boolean) {
+        playerMenuHelper.skipMediaSegmentButton.setControllerVisible(visible)
+    }
+
     init {
         exoProgress.addListener(object : TimeBar.OnScrubListener {
             override fun onScrubStart(timeBar: TimeBar, position: Long) = trickplayHelper.onScrubMove(position)

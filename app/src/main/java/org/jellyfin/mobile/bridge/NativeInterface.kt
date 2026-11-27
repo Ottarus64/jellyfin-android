@@ -19,6 +19,7 @@ import org.jellyfin.mobile.BuildConfig
 import org.jellyfin.mobile.events.ActivityEvent
 import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
+import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.Constants.EXTRA_ALBUM
@@ -80,6 +81,12 @@ class NativeInterface(private val context: Context) : KoinComponent {
     /** Romeserver: Lage des Startbild-Zeichens für das Startbild der Webseite (JSON oder ""), siehe SplashHandoff */
     @JavascriptInterface
     fun romeserverSplashRect(): String = SplashHandoff.rect()
+
+    /** Romeserver: Theme-Farbe der Webseite (#RRGGBB) – für den Player */
+    @JavascriptInterface
+    fun romeserverTheme(accent: String?, fill: String?) {
+        RomeserverTheme.update(accent, fill)
+    }
 
     /** Romeserver: Startbild der Webseite steht (seamless = an derselben Stelle wie das der App) */
     @JavascriptInterface

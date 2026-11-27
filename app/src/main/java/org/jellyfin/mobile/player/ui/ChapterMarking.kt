@@ -30,4 +30,8 @@ class ChapterMarking(private val context: Context, bias: Float) {
     fun setColor(id: Int) {
         view.background?.setTint(ContextCompat.getColor(context, id))
     }
+
+    fun setColorInt(color: Int) {
+        view.background?.setTint(color)
+    }
 }

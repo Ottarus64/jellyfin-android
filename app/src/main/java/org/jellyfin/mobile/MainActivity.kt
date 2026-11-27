@@ -26,6 +26,7 @@ import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.player.cast.Chromecast
 import org.jellyfin.mobile.player.cast.IChromecast
 import org.jellyfin.mobile.player.ui.PlayerFragment
+import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.setup.ConnectFragment
 import org.jellyfin.mobile.utils.AndroidVersion
@@ -97,6 +98,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Romeserver: ein Startbild bis zur fertigen Startseite (SplashHandoff)
+        RomeserverTheme.init(this)
         installSplashScreen().setOnExitAnimationListener { provider -> SplashHandoff.takeOver(this, provider) }
         setupKoinFragmentFactory()
         enableEdgeToEdge(

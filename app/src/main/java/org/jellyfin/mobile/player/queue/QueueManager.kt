@@ -5,11 +5,14 @@ import androidx.annotation.CheckResult
 import androidx.core.net.toUri
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.mobile.data.dao.DownloadDao
@@ -60,6 +63,9 @@ class QueueManager(
     /** Romeserver: Vorspann-Videos (Kino-Modus „Intros“) am Anfang der Warteschlange. */
     private var introIds: Set<UUID> = emptySet()
 
+    /** Romeserver: während des Intros vorbereitetes nächstes Video */
+    private var preResolved: Pair<UUID, Deferred<Result<RemoteJellyfinMediaSource>>>? = null
+
     private var playbackRetries = 0
     private var lastPlaybackError = 0L
 
@@ -78,6 +84,7 @@ class QueueManager(
     suspend fun initializePlaybackQueue(playOptions: PlayOptions, preferences: PlayerWebPreferences? = null): PlayerException? {
         currentQueue = playOptions.ids
         currentQueueIndex = playOptions.startIndex
+        preResolved = null
         resetPlaybackFallback()
         introIds = if (playOptions.playFromDownloads == true) emptySet() else detectIntros(playOptions)
 
@@ -205,16 +212,25 @@ class QueueManager(
         enableDirectPlay: Boolean? = null,
         enableDirectStream: Boolean? = null,
     ): PlayerException? {
-        mediaSourceResolver.resolveMediaSource(
-            itemId = itemId,
-            mediaSourceId = mediaSourceId,
-            deviceProfile = deviceProfile,
-            maxStreamingBitrate = maxStreamingBitrate,
-            startTime = startTime,
-            audioStreamIndex = audioStreamIndex,
-            subtitleStreamIndex = subtitleStreamIndex,
-            enableDirectPlay = enableDirectPlay,
-            enableDirectStream = enableDirectStream,
+        // Romeserver: während des Intros schon vorbereitet? Dann ohne erneute Anfrage weiter (kein Warten nach dem Intro)
+        val prepared = preResolved?.takeIf { (id, _) ->
+            id == itemId && mediaSourceId == null && startTime == null && audioStreamIndex == null &&
+                subtitleStreamIndex == null && enableDirectPlay == null && enableDirectStream == null
+        }?.second
+        preResolved = null
+        val preparedResult = runCatching { prepared?.await() }.getOrNull()?.takeIf { it.isSuccess }
+        (
+            preparedResult ?: mediaSourceResolver.resolveMediaSource(
+                itemId = itemId,
+                mediaSourceId = mediaSourceId,
+                deviceProfile = deviceProfile,
+                maxStreamingBitrate = maxStreamingBitrate,
+                startTime = startTime,
+                audioStreamIndex = audioStreamIndex,
+                subtitleStreamIndex = subtitleStreamIndex,
+                enableDirectPlay = enableDirectPlay,
+                enableDirectStream = enableDirectStream,
+            )
         ).onSuccess { jellyfinMediaSource ->
             // Ensure transcoding of the current element is stopped
             getCurrentMediaSourceOrNull()?.let { oldMediaSource ->
@@ -225,6 +241,18 @@ class QueueManager(
 
             // Load new media source
             viewModel.load(jellyfinMediaSource, prepareStreams(jellyfinMediaSource), playWhenReady)
+
+            // Romeserver: läuft ein Intro, das Video danach schon jetzt beim Server vorbereiten
+            if (isIntro(jellyfinMediaSource) && hasNext()) {
+                val nextId = currentQueue[currentQueueIndex + 1]
+                preResolved = nextId to viewModel.viewModelScope.async {
+                    mediaSourceResolver.resolveMediaSource(
+                        itemId = nextId,
+                        deviceProfile = deviceProfile,
+                        maxStreamingBitrate = maxStreamingBitrate,
+                    )
+                }
+            }
         }.onFailure { error ->
             // Should always be of this type, other errors are silently dropped
             return error as? PlayerException

@@ -10,6 +10,7 @@
         android:id="@+id/player_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        app:keep_content_on_player_reset="true"
         app:pause_icon="@drawable/ic_pause_black_42dp"
         app:play_icon="@drawable/ic_play_black_42dp" />
 
