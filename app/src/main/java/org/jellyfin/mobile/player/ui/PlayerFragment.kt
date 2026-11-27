@@ -296,29 +296,51 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
     /**
      * Romeserver: läuft gerade ein Intro (Vorspann aus dem Kino-Modus)?
-     * Dann gibt es keine Steuerelemente und keine Gesten – nur unten „Intro wird abgespielt…“. Zurück beendet wie gewohnt.
+     * Dann gibt es keine Steuerelemente und keine Gesten. Antippen zeigt kurz unten „Intro wird abgespielt…“
+     * (statt der Steuerelemente), erneutes Antippen blendet es wieder aus. Zurück beendet wie gewohnt.
      */
     var introPlaying = false
         private set
 
+    private val hideIntroHintAction = Runnable { showIntroHint(false) }
+
     private fun setIntroMode(intro: Boolean) {
-        val label = _playerBinding?.introLabel ?: return
-        if (intro == introPlaying) return
+        if (_playerBinding == null || intro == introPlaying) return
         introPlaying = intro
         if (intro) {
             playerView.hideController()
             playerView.useController = false
-            label.animate().cancel()
-            label.alpha = 0f
-            label.isVisible = true
-            label.animate().alpha(1f).setStartDelay(INTRO_LABEL_DELAY_MS).setDuration(INTRO_LABEL_FADE_MS).start()
         } else {
-            label.animate().cancel()
-            label.animate().alpha(0f).setStartDelay(0).setDuration(INTRO_LABEL_FADE_MS).withEndAction { label.isVisible = false }.start()
+            showIntroHint(false)
             val inPip = AndroidVersion.isAtLeastN && activity?.isInPictureInPictureMode == true
             playerView.useController = !inPip && !playerLockScreenHelper.isLocked
             playerView.hideController()
         }
+    }
+
+    /** Antippen während des Intros: Hinweis zeigen bzw. wieder ausblenden */
+    fun onIntroTap() {
+        val label = _playerBinding?.introLabel ?: return
+        showIntroHint(!(label.isVisible && label.alpha > 0f))
+    }
+
+    private fun showIntroHint(show: Boolean) {
+        val binding = _playerBinding ?: return
+        val views = listOf(binding.introLabel, binding.introScrim)
+        binding.root.removeCallbacks(hideIntroHintAction)
+        views.forEach { view ->
+            view.animate().cancel()
+            if (show) {
+                if (!view.isVisible) {
+                    view.alpha = 0f
+                    view.isVisible = true
+                }
+                view.animate().alpha(1f).setStartDelay(0).setDuration(INTRO_HINT_FADE_MS).start()
+            } else if (view.isVisible) {
+                view.animate().alpha(0f).setStartDelay(0).setDuration(INTRO_HINT_FADE_MS).withEndAction { view.isVisible = false }.start()
+            }
+        }
+        if (show) binding.root.postDelayed(hideIntroHintAction, Constants.DEFAULT_CONTROLS_TIMEOUT_MS.toLong())
     }
 
     /**
@@ -488,7 +510,6 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     }
 
     private companion object {
-        const val INTRO_LABEL_DELAY_MS = 150L
-        const val INTRO_LABEL_FADE_MS = 350L
+        const val INTRO_HINT_FADE_MS = 220L
     }
 }

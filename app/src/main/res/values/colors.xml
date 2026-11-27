@@ -4,7 +4,7 @@
     <color name="jellyfin_primary">#202020</color>
     <color name="jellyfin_primary_dark">#101010</color>
     <!-- Secondary -->
-    <color name="jellyfin_accent">#00a4dc</color>
+    <color name="jellyfin_accent">#D97757</color>
 
     <!-- Launcher icon background -->
     <color name="ic_launcher_background">#000b25</color>
@@ -15,10 +15,19 @@
     <!-- App colors -->
     <color name="theme_background">#18191C</color>
     <color name="playback_controls_background">#60000000</color>
-    <color name="playback_info_background">#cc000000</color>
-    <color name="playback_timebar_unplayed">#333333</color>
+    <color name="playback_info_background">#E018191C</color>
+    <color name="playback_timebar_unplayed">#40FFFFFF</color>
 
     <!-- Skip Media Segment Button -->
-    <color name="skip_media_segment_background">#202124</color>
-    <color name="skip_media_segment_text">#DDDDDD</color>
+    <color name="skip_media_segment_background">#BD5D3A</color>
+    <color name="skip_media_segment_text">#FFFFFF</color>
+
+    <!-- Romeserver: Player im Stil der Seite (Terrakotta, ruhiges Dunkelgrau, „Glas“) -->
+    <color name="rs_accent">#D97757</color>
+    <color name="rs_accent_fill">#BD5D3A</color>
+    <color name="rs_icon">#F2FFFFFF</color>
+    <color name="rs_text_secondary">#D9FFFFFF</color>
+    <color name="rs_glass_stroke">#1FFFFFFF</color>
+    <color name="rs_track">#33FFFFFF</color>
+    <color name="rs_buffered">#59FFFFFF</color>
 </resources>

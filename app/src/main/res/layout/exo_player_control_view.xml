@@ -5,7 +5,7 @@
     android:id="@+id/player_controls"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/playback_controls_background">
+    android:background="@drawable/rs_player_scrim">
 
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbar"
@@ -17,6 +17,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:navigationIcon="?attr/homeAsUpIndicator"
+        app:titleTextAppearance="@style/RsPlayerTitle"
         tools:title="Star Wars: A New Hope" />
 
     <androidx.appcompat.widget.AppCompatImageButton
@@ -27,7 +28,7 @@
         android:background="@drawable/ripple_background_circular"
         android:padding="@dimen/exo_center_icon_padding"
         android:src="@drawable/ic_skip_previous_black_32dp"
-        android:tint="?android:textColorPrimary"
+        android:tint="@color/rs_icon"
         app:layout_constraintBottom_toBottomOf="@id/play_pause_container"
         app:layout_constraintEnd_toStartOf="@id/previous_chapter_button"
         app:layout_constraintTop_toTopOf="@id/play_pause_container" />
@@ -40,7 +41,7 @@
         android:background="@drawable/ripple_background_circular"
         android:padding="@dimen/exo_center_icon_padding"
         android:src="@drawable/ic_skip_previous_chapter_black_32dp"
-        android:tint="?android:textColorPrimary"
+        android:tint="@color/rs_icon"
         app:layout_constraintBottom_toBottomOf="@id/play_pause_container"
         app:layout_constraintEnd_toStartOf="@id/play_pause_container"
         app:layout_constraintTop_toTopOf="@id/play_pause_container" />
@@ -58,9 +59,9 @@
             android:id="@+id/exo_play_pause"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/ripple_background_circular"
-            android:padding="@dimen/exo_center_icon_padding"
-            android:tint="?android:textColorPrimary" />
+            android:background="@drawable/rs_play_button_bg"
+            android:padding="18dp"
+            android:tint="@color/rs_icon" />
     </FrameLayout>
 
     <androidx.appcompat.widget.AppCompatImageButton
@@ -71,7 +72,7 @@
         android:background="@drawable/ripple_background_circular"
         android:padding="@dimen/exo_center_icon_padding"
         android:src="@drawable/ic_skip_next_chapter_black_32dp"
-        android:tint="?android:textColorPrimary"
+        android:tint="@color/rs_icon"
         app:layout_constraintBottom_toBottomOf="@id/play_pause_container"
         app:layout_constraintStart_toEndOf="@id/play_pause_container"
         app:layout_constraintTop_toTopOf="@id/play_pause_container" />
@@ -84,17 +85,17 @@
         android:background="@drawable/ripple_background_circular"
         android:padding="@dimen/exo_center_icon_padding"
         android:src="@drawable/ic_skip_next_black_32dp"
-        android:tint="?android:textColorPrimary"
+        android:tint="@color/rs_icon"
         app:layout_constraintBottom_toBottomOf="@id/play_pause_container"
         app:layout_constraintStart_toEndOf="@id/next_chapter_button"
         app:layout_constraintTop_toTopOf="@id/play_pause_container" />
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/exo_position"
+        style="@style/RsPlayerTime"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/exo_player_controls_display_padding"
-        android:textColor="?android:textColorPrimary"
         app:layout_constraintBottom_toBottomOf="@id/seek_bar_container"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="@id/seek_bar_container"
@@ -131,19 +132,22 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:played_color="?colorAccent"
-            app:scrubber_color="?colorAccent"
-            app:scrubber_dragged_size="24dp"
-            app:scrubber_enabled_size="16dp"
-            app:unplayed_color="@color/playback_timebar_unplayed" />
+            app:bar_height="4dp"
+            app:buffered_color="@color/rs_buffered"
+            app:played_color="@color/rs_accent"
+            app:scrubber_color="#FFFFFFFF"
+            app:scrubber_dragged_size="22dp"
+            app:scrubber_enabled_size="14dp"
+            app:touch_target_height="36dp"
+            app:unplayed_color="@color/rs_track" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <androidx.appcompat.widget.AppCompatTextView
         android:id="@+id/exo_duration"
+        style="@style/RsPlayerTime"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginEnd="@dimen/exo_player_controls_display_padding"
-        android:textColor="?android:textColorPrimary"
         app:layout_constraintBottom_toBottomOf="@id/seek_bar_container"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="@id/seek_bar_container"
@@ -250,9 +254,11 @@
         android:id="@+id/trickplay_container"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        android:background="#282828"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/rs_trickplay_bg"
+        android:clipToOutline="true"
         android:elevation="8dp"
+        android:padding="1dp"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/seek_bar_container"
         app:layout_constraintStart_toStartOf="parent">

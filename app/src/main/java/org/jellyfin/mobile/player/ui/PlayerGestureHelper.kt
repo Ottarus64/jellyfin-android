@@ -394,8 +394,14 @@ class PlayerGestureHelper(
     init {
         @Suppress("ClickableViewAccessibility")
         playerView.setOnTouchListener { _, event ->
-            // Romeserver: während des Intros keine Gesten (kein Entsperren-Knopf, keine Helligkeit/Lautstärke, kein Spulen)
-            if (fragment.introPlaying) return@setOnTouchListener true
+            // Romeserver: während des Intros keine Gesten (kein Entsperren-Knopf, keine Helligkeit/Lautstärke, kein Spulen) –
+            // nur ein kurzes Antippen zeigt den Hinweis „Intro wird abgespielt…“
+            if (fragment.introPlaying) {
+                if (event.actionMasked == MotionEvent.ACTION_UP && event.eventTime - event.downTime < INTRO_TAP_MAX_MS) {
+                    fragment.onIntroTap()
+                }
+                return@setOnTouchListener true
+            }
             if (playerView.useController) {
                 when (event.pointerCount) {
                     1 -> gestureDetector.onTouchEvent(event)
@@ -466,5 +472,9 @@ class PlayerGestureHelper(
         } else {
             String.format(Locale.US, "%02d:%02d", minutes, seconds)
         }
+    }
+
+    private companion object {
+        const val INTRO_TAP_MAX_MS = 350L
     }
 }

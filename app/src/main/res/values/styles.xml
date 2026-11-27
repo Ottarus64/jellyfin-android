@@ -19,6 +19,23 @@
     <!-- Settings theme -->
     <style name="AppTheme.Settings" />
 
+    <!-- Romeserver: Player -->
+    <style name="RsPlayerTitle" parent="TextAppearance.Widget.AppCompat.Toolbar.Title">
+        <item name="android:textSize">18sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:letterSpacing">0.005</item>
+    </style>
+
+    <style name="RsPlayerTime">
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/rs_text_secondary</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:shadowColor">#66000000</item>
+        <item name="android:shadowRadius">4</item>
+    </style>
+
     <!-- Theme Overlays -->
     <style name="ThemeOverlay.App.BackButton" parent="">
         <item name="colorControlNormal">?android:textColorPrimary</item>
