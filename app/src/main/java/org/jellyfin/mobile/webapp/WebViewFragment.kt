@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.webapp
 
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
@@ -76,7 +77,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
     private var fileChooserActivityLauncher: ActivityResultLauncher<Intent> = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        fileChooserCallback?.onReceiveValue(FileChooserParams.parseResult(result.resultCode, result.data))
+        fileChooserCallback?.onReceiveValue(parseChosenFiles(result.resultCode, result.data))
+        fileChooserCallback = null
     }
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
@@ -260,7 +262,24 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
     }
 
     override fun onShowFileChooser(intent: Intent, filePathCallback: ValueCallback<Array<Uri>>) {
+        // eine noch offene Auswahl abschließen, sonst nimmt die WebView keine neue mehr an
+        fileChooserCallback?.onReceiveValue(null)
         fileChooserCallback = filePathCallback
         fileChooserActivityLauncher.launch(intent)
+    }
+
+    /**
+     * Romeserver: alle gewählten Dateien weitergeben.
+     * FileChooserParams.parseResult liest nur Intent.data – bei Mehrfachauswahl stehen die Dateien aber in clipData,
+     * dort kam bisher nur eine (oder keine) an.
+     */
+    private fun parseChosenFiles(resultCode: Int, data: Intent?): Array<Uri>? {
+        if (resultCode != Activity.RESULT_OK || data == null) return null
+        val clip = data.clipData
+        if (clip != null && clip.itemCount > 0) {
+            val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            if (uris.isNotEmpty()) return uris.toTypedArray()
+        }
+        return FileChooserParams.parseResult(resultCode, data)
     }
 }

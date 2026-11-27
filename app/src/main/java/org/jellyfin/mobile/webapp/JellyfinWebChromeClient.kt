@@ -82,6 +82,10 @@ class JellyfinWebChromeClient(
             // jellyfin-web validates chosen files to avoid wrong file types from being used
             removeExtra(Intent.EXTRA_MIME_TYPES)
             type = "*/*"
+            // Romeserver: mehrere Dateien auf einmal, wenn die Seite das erlaubt (<input multiple>)
+            if (fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
         }
 
         fileChooserListener.onShowFileChooser(intent, filePathCallback)

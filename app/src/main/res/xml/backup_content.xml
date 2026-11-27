@@ -21,4 +21,10 @@
     <include
         domain="sharedpref"
         path="org.jellyfin.mobile.debug_preferences" />
+    <include
+        domain="sharedpref"
+        path="at.romeserver.app_preferences" />
+    <include
+        domain="sharedpref"
+        path="at.romeserver.app.debug_preferences" />
 </full-backup-content>

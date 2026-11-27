@@ -31,6 +31,8 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
+        // Romeserver: eigene App-ID – läuft neben der offiziellen Jellyfin-App
+        applicationId = "at.romeserver.app"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionName = project.getVersionName()
@@ -122,7 +124,7 @@ android {
     }
 }
 
-base.archivesName.set("jellyfin-android-v${project.getVersionName()}")
+base.archivesName.set("romeserver-v${project.getVersionName()}")
 
 dependencies {
     val proprietaryImplementation by configurations
