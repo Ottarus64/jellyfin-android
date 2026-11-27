@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader.AssetsPathHandler
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.MainViewModel
 import org.jellyfin.mobile.R
@@ -33,6 +34,8 @@ import org.jellyfin.mobile.bridge.NativeInterface
 import org.jellyfin.mobile.bridge.NativePlayer
 import org.jellyfin.mobile.data.entity.ServerEntity
 import org.jellyfin.mobile.romeserver.SplashHandoff
+import org.jellyfin.mobile.romeserver.net.RsBridge
+import org.jellyfin.mobile.romeserver.net.RsConnection
 import org.jellyfin.mobile.databinding.FragmentWebviewBinding
 import org.jellyfin.mobile.setup.ConnectFragment
 import org.jellyfin.mobile.utils.AndroidVersion
@@ -65,7 +68,9 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         private set
     private var connected = false
     private val timeoutRunnable = Runnable {
-        handleError()
+        // Romeserver: über den Vermittler (Heimnetz/Tailscale) nicht zur Serverauswahl springen –
+        // ohne Verbindung zeigt er eine Offline-Seite und lädt von selbst, sobald der Server wieder da ist
+        if (!RsConnection.isProxy(server.hostname)) handleError()
     }
     private val showLoadingContainerRunnable = Runnable {
         webViewBinding?.loadingContainer?.isVisible = true
@@ -105,7 +110,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
                 connected = true
                 runOnUiThread {
                     webViewBinding.loadingContainer.isVisible = false
-                    webView.fadeIn()
+                    // (nach der Offline-Seite ist die WebView schon sichtbar – nicht noch einmal einblenden)
+                    if (!webView.isVisible || webView.alpha < 1f) webView.fadeIn()
                 }
                 requestNoBatteryOptimizations(webViewBinding.root)
             }
@@ -159,6 +165,17 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         webView.isHorizontalScrollBarEnabled = false
         // Romeserver: Startbild-Übergabe an die Webseite (SplashHandoff)
         SplashHandoff.attachWebView(webView)
+        // Romeserver: Heimnetz/Tailscale – Einstellungen und Offline-Seite
+        RsBridge.attach(webView)
+        RsBridge.onOfflinePageShown = {
+            webViewBinding?.let { binding ->
+                binding.webView.removeCallbacks(timeoutRunnable)
+                binding.webView.removeCallbacks(showLoadingContainerRunnable)
+                binding.loadingContainer.isVisible = false
+                if (!binding.webView.isVisible || binding.webView.alpha < 1f) binding.webView.fadeIn()
+                SplashHandoff.release(fade = true)
+            }
+        }
 
         // Setup WebView
         webView.initialize()
@@ -199,6 +216,13 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         addJavascriptInterface(nativePlayer, "NativePlayer")
         addJavascriptInterface(externalPlayer, "ExternalPlayer")
         addJavascriptInterface(mediaSegments, "MediaSegments")
+
+        // Romeserver: mitgenommene Anmeldung/Einstellungen (beim Wechsel der Adresse) vor allen Skripten einspielen
+        if (RsConnection.peekStorageSeed() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            RsBridge.originOf(server.hostname.trimEnd('/'))?.let { origin ->
+                runCatching { WebViewCompat.addDocumentStartJavaScript(this, RsBridge.SEED_SCRIPT, setOf(origin)) }
+            }
+        }
 
         loadUrl("${server.hostname.trimEnd('/')}/")
         postDelayed(timeoutRunnable, Constants.INITIAL_CONNECTION_TIMEOUT)

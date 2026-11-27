@@ -1,0 +1,56 @@
+name: Romeserver / Vermittler testen
+
+# Testet den Vermittler (Heimnetz/Tailscale-Wechsel) ohne Android: zwei Test-Server auf dem Rechner,
+# Anfragen über 127.0.0.1:48096, Ausfall, Rückkehr, Offline, WebSocket.
+
+on:
+  push:
+    branches:
+      - romeserver
+    paths:
+      - app/src/main/java/org/jellyfin/mobile/romeserver/net/**
+      - romeserver-tests/**
+      - .github/workflows/romeserver-proxy-test.yaml
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Vermittler
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.repository_owner, 'jellyfin') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Werkzeuge laden
+        run: |
+          mkdir -p /tmp/t && cd /tmp/t
+          curl -sSfLo kotlinc.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.21/kotlin-compiler-2.1.21.zip
+          unzip -q kotlinc.zip
+          M=https://repo1.maven.org/maven2
+          curl -sSfLO $M/com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.jar
+          curl -sSfLO $M/com/squareup/okio/okio-jvm/3.6.0/okio-jvm-3.6.0.jar
+          curl -sSfLO $M/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.9.0/kotlinx-coroutines-core-jvm-1.9.0.jar
+          curl -sSfLO $M/org/json/json/20240303/json-20240303.jar
+
+      - name: Bauen
+        run: |
+          cd /tmp/t
+          CP=okhttp-4.12.0.jar:okio-jvm-3.6.0.jar:kotlinx-coroutines-core-jvm-1.9.0.jar:json-20240303.jar
+          mkdir -p stubs
+          javac -d stubs $(find "$GITHUB_WORKSPACE/romeserver-tests/proxy/stubs" -name '*.java')
+          N="$GITHUB_WORKSPACE/app/src/main/java/org/jellyfin/mobile/romeserver/net"
+          kotlinc/bin/kotlinc "$N/RsProxy.kt" "$N/RsConnection.kt" "$GITHUB_WORKSPACE"/romeserver-tests/proxy/kt/*.kt \
+            -cp "$CP:stubs" -d test.jar -nowarn
+
+      - name: Testen
+        run: |
+          cd /tmp/t
+          CP=test.jar:stubs:okhttp-4.12.0.jar:okio-jvm-3.6.0.jar:kotlinx-coroutines-core-jvm-1.9.0.jar:json-20240303.jar:kotlinc/lib/kotlin-stdlib.jar
+          timeout 300 java -cp "$CP" org.jellyfin.mobile.romeserver.net.ProxyTestKt

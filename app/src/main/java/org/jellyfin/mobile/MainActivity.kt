@@ -28,6 +28,8 @@ import org.jellyfin.mobile.player.cast.IChromecast
 import org.jellyfin.mobile.player.ui.PlayerFragment
 import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.romeserver.SplashHandoff
+import org.jellyfin.mobile.romeserver.net.RsConnection
+import org.jellyfin.mobile.romeserver.net.RsConnectionBanner
 import org.jellyfin.mobile.setup.ConnectFragment
 import org.jellyfin.mobile.utils.AndroidVersion
 import org.jellyfin.mobile.utils.BackPressInterceptor
@@ -133,6 +135,12 @@ class MainActivity : AppCompatActivity() {
 
         // Subscribe to activity events
         with(activityEventHandler) { subscribe() }
+
+        // Romeserver: Heimnetz/Tailscale – Hinweis oben und Serverwechsel beim Ein-/Ausschalten
+        RsConnectionBanner(this, lifecycleScope)
+        RsConnection.switchServerHook = { hostname ->
+            lifecycleScope.launch { mainViewModel.switchServer(hostname) }
+        }
 
         // Load UI
         lifecycleScope.launch {

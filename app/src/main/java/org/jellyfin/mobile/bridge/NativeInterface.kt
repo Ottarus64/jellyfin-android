@@ -21,6 +21,8 @@ import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.romeserver.SplashHandoff
+import org.jellyfin.mobile.romeserver.net.RsBridge
+import org.jellyfin.mobile.romeserver.net.RsConnection
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.Constants.EXTRA_ALBUM
 import org.jellyfin.mobile.utils.Constants.EXTRA_ARTIST
@@ -87,6 +89,32 @@ class NativeInterface(private val context: Context) : KoinComponent {
     fun romeserverTheme(accent: String?, fill: String?) {
         RomeserverTheme.update(accent, fill)
     }
+
+    // ---- Romeserver: Heimnetz/Tailscale (Einstellungen „Verbindung“ und Offline-Seite) ----
+    @JavascriptInterface
+    fun romeserverConnGet(): String = RsBridge.statusJson().toString()
+
+    @JavascriptInterface
+    fun romeserverConnTest(local: String?, tailscale: String?) {
+        RsBridge.test(local, tailscale)
+    }
+
+    @JavascriptInterface
+    fun romeserverConnSave(config: String?, origin: String?, seed: String?): String = RsBridge.save(config, origin, seed)
+
+    @JavascriptInterface
+    fun romeserverConnRetry() {
+        RsBridge.retry()
+    }
+
+    @JavascriptInterface
+    fun romeserverOfflinePage() {
+        RsBridge.offlinePageShown()
+    }
+
+    /** Einmalig: mitgenommener Speicher der Webseite (Anmeldung, Einstellungen) nach einem Adresswechsel */
+    @JavascriptInterface
+    fun romeserverStorageSeed(): String? = RsConnection.takeStorageSeed()
 
     /** Romeserver: Startbild der Webseite steht (seamless = an derselben Stelle wie das der App) */
     @JavascriptInterface

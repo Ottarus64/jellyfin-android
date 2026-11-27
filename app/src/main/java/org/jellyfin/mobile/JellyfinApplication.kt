@@ -5,6 +5,7 @@ import android.webkit.WebView
 import org.jellyfin.mobile.app.apiModule
 import org.jellyfin.mobile.app.applicationModule
 import org.jellyfin.mobile.data.databaseModule
+import org.jellyfin.mobile.romeserver.net.RsConnection
 import org.jellyfin.mobile.utils.JellyTree
 import org.jellyfin.mobile.utils.isWebViewSupported
 import org.koin.android.ext.koin.androidContext
@@ -26,6 +27,9 @@ class JellyfinApplication : Application() {
                 WebView.setWebContentsDebuggingEnabled(true)
             }
         }
+
+        // Romeserver: Heimnetz/Tailscale-Wechsel (Vermittler startet, wenn eingerichtet)
+        RsConnection.init(this)
 
         startKoin {
             androidContext(this@JellyfinApplication)
