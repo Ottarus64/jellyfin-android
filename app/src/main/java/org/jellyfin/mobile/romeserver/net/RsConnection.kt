@@ -71,6 +71,8 @@ object RsConnection {
     private const val OFFLINE_RETRY_MAX_MS = 15_000L
     private const val TAILSCALE_RECHECK_MS = 30_000L
     private const val MIN_PROBE_GAP_MS = 1_500L
+    private const val LOCAL_AFTER_TAILSCALE_MS = 250L
+    private const val PICK_POLL_MS = 20L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val probeLock = Mutex()
@@ -230,7 +232,25 @@ object RsConnection {
             // beide gleichzeitig; die lokale gewinnt, wenn sie (rechtzeitig) antwortet
             val localJob = local?.let { scope.async { probe(it, LOCAL_TIMEOUT_MS) } }
             val tsJob = tailscale?.let { scope.async { probe(it, TAILSCALE_TIMEOUT_MS) } }
-            val localResult = localJob?.await()
+            // auf die lokale warten – hat Tailscale aber schon geantwortet, nur noch kurz (unterwegs läuft die lokale
+            // Anfrage sonst bis zur Zeitgrenze ins Leere und der Start würde spürbar langsamer)
+            var localResult: ProbeResult? = null
+            if (localJob != null) {
+                val deadline = SystemClock.elapsedRealtime() + LOCAL_TIMEOUT_MS + 200
+                while (true) {
+                    if (localJob.isCompleted) {
+                        localResult = localJob.await()
+                        break
+                    }
+                    if (tsJob != null && tsJob.isCompleted && tsJob.await() != null) {
+                        localResult = withTimeoutOrNull(LOCAL_AFTER_TAILSCALE_MS) { localJob.await() }
+                        break
+                    }
+                    if (SystemClock.elapsedRealtime() > deadline) break
+                    delay(PICK_POLL_MS)
+                }
+            }
+            if (localResult == null) localJob?.cancel()
             val next: State = if (local != null && localResult != null && (knownId == null || localResult.id == knownId)) {
                 tsJob?.cancel()
                 learnId(localResult.id)
