@@ -16,7 +16,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:navigationIcon="?attr/homeAsUpIndicator"
+        app:navigationIcon="@drawable/rs_ic_arrow_back"
         app:titleTextAppearance="@style/RsPlayerTitle"
         tools:title="Star Wars: A New Hope" />
 

@@ -124,9 +124,11 @@
 
         <ProgressBar
             android:id="@+id/loading_indicator"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="@dimen/rs_loading_ring"
+            android:layout_height="@dimen/rs_loading_ring"
             android:layout_gravity="center"
+            android:indeterminateDrawable="@drawable/rs_loading_ring"
+            android:indeterminateDuration="900"
             android:indeterminateTint="@color/rs_accent"
             android:visibility="gone" />
 

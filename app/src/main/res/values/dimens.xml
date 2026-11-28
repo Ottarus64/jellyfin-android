@@ -8,6 +8,8 @@
     <dimen name="exo_player_controls_display_padding">12dp</dimen>
     <dimen name="exo_center_icon_padding">12dp</dimen>
     <dimen name="exo_center_controls_distance">28dp</dimen>
+    <!-- Romeserver: Ladering liegt genau um den Wiedergabe-Knopf (78 dp) -->
+    <dimen name="rs_loading_ring">92dp</dimen>
     <dimen name="exo_bottom_controls_size">44dp</dimen>
     <dimen name="exo_bottom_controls_padding">10dp</dimen>
     <dimen name="exo_bottom_controls_margin">8dp</dimen>

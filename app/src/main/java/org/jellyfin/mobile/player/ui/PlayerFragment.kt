@@ -174,12 +174,18 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
                 AndroidVersion.isAtLeastR -> insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
                 else -> insets.getInsets(WindowInsetsCompat.Type.systemBars())
             }
+            // Romeserver: links und rechts gleich viel Abstand (der größere von beiden). Bisher nur auf der Seite der Kamera –
+            // Wiedergabe-Knopf und Steuerung saßen dadurch rechts neben der Bildmitte, die Ladeanzeige (anders eingerückt) daneben
+            val side = max(
+                max(insets.displayCutout?.safeInsetLeft ?: 0, systemInsets.left),
+                max(insets.displayCutout?.safeInsetRight ?: 0, systemInsets.right),
+            )
             if (playerFullscreenHelper.isFullscreen) {
                 playerView.setPadding(0)
                 playerControlsView.updatePadding(
-                    left = max(insets.displayCutout?.safeInsetLeft ?: 0, systemInsets.left),
+                    left = side,
                     top = max(insets.displayCutout?.safeInsetTop ?: 0, systemInsets.top),
-                    right = max(insets.displayCutout?.safeInsetRight ?: 0, systemInsets.right),
+                    right = side,
                     bottom = max(insets.displayCutout?.safeInsetBottom ?: 0, systemInsets.bottom),
                 )
             } else {
@@ -192,9 +198,9 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
                 playerControlsView.setPadding(0) // Padding is handled by PlayerView
             }
             playerOverlay.updatePadding(
-                left = systemInsets.left,
+                left = side,
                 top = systemInsets.top,
-                right = systemInsets.right,
+                right = side,
                 bottom = systemInsets.bottom,
             )
 
