@@ -19,7 +19,6 @@ import androidx.lifecycle.LifecycleCoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.utils.dip
 
 /**
@@ -144,7 +143,8 @@ class RsConnectionBanner(private val activity: Activity, private val scope: Life
     private fun setContent(state: RsConnection.State, text: String) {
         isOnlineText = state is RsConnection.State.Online
         val color = when (state) {
-            is RsConnection.State.Online -> if (state.kind == RsConnection.Kind.LOCAL) Color.parseColor("#6FD3A8") else RomeserverTheme.accent()
+            // gleiche Farben wie der Punkt am Profilbild der Webseite: grün = Heimnetz, blau = Tailscale
+            is RsConnection.State.Online -> if (state.kind == RsConnection.Kind.LOCAL) Color.parseColor("#3DCB8A") else Color.parseColor("#6E9CF5")
             RsConnection.State.Probing -> Color.parseColor("#A9ABB4")
             else -> Color.parseColor("#E5484D")
         }
