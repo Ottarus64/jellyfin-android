@@ -24,8 +24,8 @@ import org.jellyfin.mobile.utils.dip
 /**
  * Romeserver: kleine Pille oben in der Mitte.
  *  – Offline: bleibt stehen („Offline · Server nicht erreichbar“), Antippen prüft sofort neu.
- *  – Wechsel des Weges: kurz „Jetzt über Tailscale“ / „Wieder im Heimnetz“.
- *  – Wieder online: kurz „Wieder verbunden“.
+ *  – Wechsel des Weges: kurz „Jetzt über Tailscale“ / „Wieder im Heimnetz“ (auch nach offline, wenn der Weg ein anderer ist).
+ *  – Wieder online auf demselben Weg: der Offline-Hinweis geht einfach weg (keine eigene Meldung).
  * Beim Start der App (erste Verbindung) erscheint nichts – nur Änderungen werden gemeldet.
  */
 class RsConnectionBanner(private val activity: Activity, private val scope: LifecycleCoroutineScope) {
@@ -116,8 +116,8 @@ class RsConnectionBanner(private val activity: Activity, private val scope: Life
                 offlineJob?.cancel()
                 val prevOnline = prevOnline
                 this.prevOnline = state
+                // Meldung nur bei einem Wechsel des Weges (Heimnetz ↔ Tailscale), nicht beim bloßen Wiederverbinden
                 val text = when {
-                    shown && !isOnlineText -> if (state.kind == RsConnection.Kind.LOCAL) "Wieder verbunden · Heimnetz" else "Wieder verbunden · Tailscale"
                     prevOnline != null && prevOnline.kind != state.kind ->
                         if (state.kind == RsConnection.Kind.LOCAL) "Wieder im Heimnetz" else "Jetzt über Tailscale"
                     else -> null
@@ -138,10 +138,8 @@ class RsConnectionBanner(private val activity: Activity, private val scope: Life
     }
 
     private var prevOnline: RsConnection.State.Online? = null
-    private var isOnlineText = false
 
     private fun setContent(state: RsConnection.State, text: String) {
-        isOnlineText = state is RsConnection.State.Online
         val color = when (state) {
             // gleiche Farben wie der Punkt am Profilbild der Webseite: grün = Heimnetz, blau = Tailscale
             is RsConnection.State.Online -> if (state.kind == RsConnection.Kind.LOCAL) Color.parseColor("#3DCB8A") else Color.parseColor("#6E9CF5")
@@ -167,7 +165,6 @@ class RsConnectionBanner(private val activity: Activity, private val scope: Life
     private fun hide() {
         if (!shown) return
         shown = false
-        isOnlineText = false
         pill.animate().cancel()
         pill.animate().alpha(0f).translationY(-res.dip(10).toFloat()).setDuration(240).setInterpolator(ease)
             .withEndAction { if (!shown) pill.isVisible = false }.start()
