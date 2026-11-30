@@ -161,6 +161,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         orientationListener.enable()
+        RsConnection.onForeground()
     }
 
     private fun handleServerState(state: ServerState) {

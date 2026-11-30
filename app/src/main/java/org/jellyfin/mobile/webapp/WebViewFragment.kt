@@ -4,17 +4,20 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
@@ -24,7 +27,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader.AssetsPathHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import kotlinx.coroutines.launch
 import org.jellyfin.mobile.MainViewModel
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.AppPreferences
@@ -33,10 +35,10 @@ import org.jellyfin.mobile.bridge.MediaSegments
 import org.jellyfin.mobile.bridge.NativeInterface
 import org.jellyfin.mobile.bridge.NativePlayer
 import org.jellyfin.mobile.data.entity.ServerEntity
+import org.jellyfin.mobile.databinding.FragmentWebviewBinding
 import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.romeserver.net.RsBridge
 import org.jellyfin.mobile.romeserver.net.RsConnection
-import org.jellyfin.mobile.databinding.FragmentWebviewBinding
 import org.jellyfin.mobile.setup.ConnectFragment
 import org.jellyfin.mobile.utils.AndroidVersion
 import org.jellyfin.mobile.utils.BackPressInterceptor
@@ -53,6 +55,8 @@ import org.jellyfin.mobile.utils.requestNoBatteryOptimizations
 import org.jellyfin.mobile.utils.runOnUiThread
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
+import timber.log.Timber
+import kotlinx.coroutines.launch
 
 class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClient.FileChooserListener {
     val appPreferences: AppPreferences by inject()
@@ -118,6 +122,16 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
 
             override fun onErrorReceived() {
                 handleError()
+            }
+
+            // Romeserver: Android beendet den Inhalt der WebView im Hintergrund manchmal (Speicher knapp). Ohne Behandlung
+            // beendet sich dann die ganze App, oder sie kommt mit einer toten, leeren Seite zurück. Jetzt: frische WebView,
+            // die Seite lädt neu (mit unserer Ladeanimation).
+            @RequiresApi(Build.VERSION_CODES.O)
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Timber.w("Romeserver: Inhalt der WebView beendet – neu laden")
+                runOnUiThread { reloadAfterRendererGone(view) }
+                return true
             }
         }
         externalPlayer = ExternalPlayer(requireContext(), this, requireActivity().activityResultRegistry)
@@ -292,6 +306,14 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
             }
             parentFragmentManager.replaceFragment<ConnectFragment>(extras)
         }
+    }
+
+    private fun reloadAfterRendererGone(deadView: WebView) {
+        (deadView.parent as? ViewGroup)?.removeView(deadView)
+        runCatching { deadView.destroy() }
+        if (!isAdded) return
+        connected = false
+        parentFragmentManager.replaceFragment<WebViewFragment>(Bundle(requireArguments()))
     }
 
     private fun handleError() {

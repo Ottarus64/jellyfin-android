@@ -104,6 +104,7 @@ object RsConnection {
     }
 
     private var lastProbeAt = 0L
+    private const val FOREGROUND_RECHECK_MS = 20_000L
     private var loopJob: Job? = null
     private var debounceJob: Job? = null
     private var initialized = false
@@ -245,6 +246,15 @@ object RsConnection {
             _state.value = State.Probing
             refreshAsync("Fehler")
         }
+    }
+
+    /**
+     * App kommt wieder in den Vordergrund: nach einer Pause sofort neu prüfen (das Handy kann inzwischen im anderen Netz sein,
+     * die Netz-Rückmeldung von Android kommt nach dem Schlafen nicht immer). Die Webseite wartet darauf, bevor sie neu aufbaut.
+     */
+    fun onForeground() {
+        if (!enabled) return
+        if (SystemClock.elapsedRealtime() - lastProbeAt > FOREGROUND_RECHECK_MS) refreshAsync("Vordergrund")
     }
 
     fun refreshAsync(reason: String) {
