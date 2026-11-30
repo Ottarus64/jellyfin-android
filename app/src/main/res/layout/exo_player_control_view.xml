@@ -30,11 +30,12 @@
         android:src="@drawable/ic_skip_previous_black_32dp"
         android:tint="@color/rs_icon"
         app:layout_constraintBottom_toBottomOf="@id/play_pause_container"
-        app:layout_constraintEnd_toStartOf="@id/previous_chapter_button"
+        app:layout_constraintEnd_toStartOf="@id/play_pause_container"
         app:layout_constraintTop_toTopOf="@id/play_pause_container" />
 
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/previous_chapter_button"
+        android:visibility="gone"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginEnd="@dimen/exo_center_controls_distance"
@@ -66,6 +67,7 @@
 
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/next_chapter_button"
+        android:visibility="gone"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/exo_center_controls_distance"
@@ -87,7 +89,7 @@
         android:src="@drawable/ic_skip_next_black_32dp"
         android:tint="@color/rs_icon"
         app:layout_constraintBottom_toBottomOf="@id/play_pause_container"
-        app:layout_constraintStart_toEndOf="@id/next_chapter_button"
+        app:layout_constraintStart_toEndOf="@id/play_pause_container"
         app:layout_constraintTop_toTopOf="@id/play_pause_container" />
 
     <androidx.appcompat.widget.AppCompatTextView

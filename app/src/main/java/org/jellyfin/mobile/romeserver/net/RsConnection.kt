@@ -63,6 +63,12 @@ object RsConnection {
     private const val KEY_TAILSCALE = "tailscale"
     private const val KEY_SERVER_ID = "server_id"
     private const val KEY_SEED = "storage_seed"
+    private const val KEY_API_LOCAL = "api_local"
+    private const val KEY_API_TAILSCALE = "api_tailscale"
+
+    /** Romeserver-Vermittler (rs-api: Anfragen über Seerr, Downloads) – Standard: derselbe Rechner, dieser Port */
+    const val API_PORT = 8099
+    const val API_PREFIX = "/__rsapi"
 
     private const val LOCAL_TIMEOUT_MS = 1_800L
     private const val TAILSCALE_TIMEOUT_MS = 5_000L
@@ -125,6 +131,33 @@ object RsConnection {
     val enabled: Boolean get() = initialized && prefs.getBoolean(KEY_ENABLED, false) && addresses().isNotEmpty()
     val localAddress: String? get() = prefs.getString(KEY_LOCAL, null)?.takeIf { it.isNotBlank() }
     val tailscaleAddress: String? get() = prefs.getString(KEY_TAILSCALE, null)?.takeIf { it.isNotBlank() }
+
+    /** Eigene Adressen des Vermittlers (leer = automatisch: derselbe Rechner wie Jellyfin, Port [API_PORT]) */
+    val apiLocalAddress: String? get() = prefs.getString(KEY_API_LOCAL, null)?.takeIf { it.isNotBlank() }
+    val apiTailscaleAddress: String? get() = prefs.getString(KEY_API_TAILSCALE, null)?.takeIf { it.isNotBlank() }
+
+    fun saveApi(local: String?, tailscale: String?) {
+        prefs.edit().putString(KEY_API_LOCAL, normalize(local)).putString(KEY_API_TAILSCALE, normalize(tailscale)).apply()
+    }
+
+    /** Vermittler zu einer Jellyfin-Adresse: eingetragen, sonst gleicher Rechner (gleiches Schema), Port [API_PORT] */
+    fun apiFor(base: String, kind: Kind): String? {
+        val own = if (kind == Kind.LOCAL) apiLocalAddress else apiTailscaleAddress
+        return own ?: autoApi(base)
+    }
+
+    private fun autoApi(base: String): String? {
+        val url = base.toHttpUrlOrNull() ?: return null
+        val host = if (url.host.contains(':')) "[${url.host}]" else url.host
+        return "${url.scheme}://$host:$API_PORT"
+    }
+
+    /** Vermittler auf dem gerade gültigen Weg (null: offline/aus) */
+    fun apiUpstream(timeoutMs: Long): String? {
+        val base = awaitUpstream(timeoutMs) ?: return null
+        val s = _state.value as? State.Online ?: return null
+        return if (s.base == base) apiFor(base, s.kind) else null
+    }
 
     fun isProxy(hostname: String?): Boolean = hostname?.trimEnd('/')?.equals(PROXY_URL, ignoreCase = true) == true
 
@@ -301,13 +334,46 @@ object RsConnection {
         }
     }
 
+    /** Antwortet unter [base] der Romeserver-Vermittler (/ping)? Rückgabe: Antwortzeit oder null */
+    fun probeApi(base: String, timeoutMs: Long): Long? {
+        val t0 = SystemClock.elapsedRealtime()
+        return try {
+            val client = probeClient.newBuilder()
+                .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .callTimeout(timeoutMs + 500, TimeUnit.MILLISECONDS)
+                .build()
+            val request = Request.Builder().url("$base/ping").header("Accept", "application/json").header("Connection", "close").build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                if (!JSONObject(response.body?.string().orEmpty()).optBoolean("ok")) return null
+                SystemClock.elapsedRealtime() - t0
+            }
+        } catch (e: Exception) {
+            Timber.d("Romeserver: Vermittler %s nicht erreichbar (%s)", base, e.javaClass.simpleName)
+            null
+        }
+    }
+
     /** Für die Einstellungen: beide Adressen prüfen (ohne den aktuellen Weg zu ändern) */
-    fun testAsync(local: String?, tailscale: String?, callback: (JSONObject) -> Unit) {
+    fun testAsync(
+        local: String?,
+        tailscale: String?,
+        apiLocal: String? = null,
+        apiTailscale: String? = null,
+        withApi: Boolean = false,
+        callback: (JSONObject) -> Unit,
+    ) {
         scope.launch {
             val l = normalize(local)
             val t = normalize(tailscale)
             val lr = l?.let { scope.async { probe(it, LOCAL_TIMEOUT_MS + 1000) } }
             val tr = t?.let { scope.async { probe(it, TAILSCALE_TIMEOUT_MS) } }
+            // Vermittler: eingetragen oder automatisch (gleicher Rechner, Port 8099)
+            val al = if (withApi) normalize(apiLocal) ?: l?.let(::autoApi) else null
+            val at = if (withApi) normalize(apiTailscale) ?: t?.let(::autoApi) else null
+            val alr = al?.let { scope.async { probeApi(it, LOCAL_TIMEOUT_MS + 1000) } }
+            val atr = at?.let { scope.async { probeApi(it, TAILSCALE_TIMEOUT_MS) } }
             val out = JSONObject()
             fun putResult(key: String, addr: String?, r: ProbeResult?) {
                 out.put(
@@ -325,6 +391,20 @@ object RsConnection {
             }
             putResult("local", l, lr?.await())
             putResult("tailscale", t, tr?.await())
+            if (withApi) {
+                fun putApi(key: String, addr: String?, ms: Long?) {
+                    out.put(
+                        key,
+                        JSONObject().apply {
+                            put("address", addr ?: "")
+                            put("ok", ms != null)
+                            if (ms != null) put("ms", ms)
+                        },
+                    )
+                }
+                putApi("apiLocal", al, alr?.await())
+                putApi("apiTailscale", at, atr?.await())
+            }
             callback(out)
         }
     }

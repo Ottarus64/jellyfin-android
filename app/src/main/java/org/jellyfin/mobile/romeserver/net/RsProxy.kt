@@ -230,6 +230,7 @@ object RsProxy {
     private fun serve(req: Req, input: InputStream, output: OutputStream): Boolean {
         val body = readBody(req, input)
         if (req.target.startsWith("/__romeserver/")) return serveInternal(req, output)
+        if (isApiTarget(req.target)) return serveApi(req, body, output)
 
         var attempt = 0
         while (true) {
@@ -249,6 +250,34 @@ object RsProxy {
             }
             return response.use { writeResponse(req, response, base, output) }
         }
+    }
+
+    // ---- Romeserver-Vermittler (rs-api: Anfragen über Seerr, Downloads) ----
+    // Die Webseite fragt ihn unter /__rsapi/… an; weitergereicht wird an den Vermittler, der zum gerade gültigen Weg gehört
+    // (zu Hause seine lokale, unterwegs seine Tailscale-Adresse). Fehler hier ändern NICHT den Weg für Jellyfin.
+    private val apiClient: OkHttpClient by lazy { client.newBuilder().connectTimeout(4, TimeUnit.SECONDS).build() }
+
+    private fun isApiTarget(target: String): Boolean {
+        val p = RsConnection.API_PREFIX
+        return target == p || target.startsWith("$p/") || target.startsWith("$p?")
+    }
+
+    private fun serveApi(req: Req, body: Body, output: OutputStream): Boolean {
+        val api = RsConnection.apiUpstream(UPSTREAM_WAIT_MS)
+        if (api == null) {
+            if (body is Body.Stream) drain(body)
+            writeSimple(output, 503, "Service Unavailable", "application/json; charset=utf-8", "{\"offline\":true}".toByteArray(), "Retry-After: 3\r\n")
+            return !req.wantsClose
+        }
+        val path = req.target.removePrefix(RsConnection.API_PREFIX).let { if (it.startsWith("/")) it else "/$it" }
+        val response = try {
+            apiClient.newCall(buildUpstream(Req(req.method, path, req.headers), api, body)).execute()
+        } catch (e: IOException) {
+            Timber.i("Romeserver: Vermittler %s %s über %s gescheitert (%s)", req.method, path.take(80), api, e.javaClass.simpleName)
+            writeSimple(output, 502, "Bad Gateway", "application/json; charset=utf-8", "{\"fehler\":\"Vermittler nicht erreichbar\"}".toByteArray())
+            return !req.wantsClose
+        }
+        return response.use { writeResponse(req, response, api, output, RsConnection.PROXY_URL + RsConnection.API_PREFIX) }
     }
 
     private fun drain(body: Body.Stream) {
@@ -292,7 +321,13 @@ object RsProxy {
         return Request.Builder().url(url).headers(headers.build()).method(req.method, requestBody).build()
     }
 
-    private fun writeResponse(req: Req, response: Response, base: String, output: OutputStream): Boolean {
+    private fun writeResponse(
+        req: Req,
+        response: Response,
+        base: String,
+        output: OutputStream,
+        publicBase: String = RsConnection.PROXY_URL,
+    ): Boolean {
         val noBody = req.method == "HEAD" || response.code == 204 || response.code == 304 || response.code in 100..199
         val respBody = response.body
         val length = if (noBody) 0L else respBody?.contentLength() ?: -1L
@@ -301,7 +336,7 @@ object RsProxy {
         for ((k, v) in response.headers) {
             val lk = k.lowercase(Locale.ROOT)
             if (lk in hopByHop) continue
-            val value = if (lk == "location" || lk == "content-location") v.replace(base, RsConnection.PROXY_URL) else v
+            val value = if (lk == "location" || lk == "content-location") v.replace(base, publicBase) else v
             head.append(k).append(": ").append(value).append("\r\n")
         }
         val keepAlive = !req.wantsClose

@@ -79,6 +79,26 @@ fun upstream(port: Int, name: String, id: String = "srv1"): HttpServer {
     return s
 }
 
+/** Romeserver-Vermittler (rs-api): /ping, /me (Name), /echo */
+fun apiUpstream(port: Int, name: String): HttpServer {
+    val s = HttpServer.create(InetSocketAddress("127.0.0.1", port), 16)
+    s.createContext("/") { ex ->
+        val (code, body) = when (ex.requestURI.path) {
+            "/ping" -> 200 to """{"ok":true,"v":7}"""
+            "/me" -> 200 to """{"name":"$name","q":"${ex.requestURI.rawQuery ?: ""}"}"""
+            "/echo" -> 200 to String(ex.requestBody.readBytes())
+            else -> 404 to """{"fehler":"nicht da"}"""
+        }
+        val b = body.toByteArray()
+        ex.responseHeaders.add("Content-Type", "application/json")
+        ex.sendResponseHeaders(code, b.size.toLong())
+        ex.responseBody.use { it.write(b) }
+    }
+    s.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    s.start()
+    return s
+}
+
 /** WebSocket-„Server“: Handschlag 101, danach alles zurückschicken (mit Kennung vorneweg) */
 fun wsUpstream(port: Int, name: String): ServerSocket {
     val ss = ServerSocket()
@@ -187,10 +207,28 @@ fun main() {
         check("3× auf derselben Verbindung", okAll)
     }
 
+    println("3b. Vermittler (rs-api, Anfragen/Seerr) über /__rsapi")
+    check("automatisch: gleicher Rechner, Port 8099", RsConnection.apiFor("http://192.168.1.5:8096", RsConnection.Kind.LOCAL) == "http://192.168.1.5:8099" &&
+        RsConnection.apiFor("https://box.tail1234.ts.net", RsConnection.Kind.TAILSCALE) == "https://box.tail1234.ts.net:8099")
+    val pXa = 18093; val pXb = 18094
+    val xa = apiUpstream(pXa, "API-A"); val xb = apiUpstream(pXb, "API-B")
+    RsConnection.saveApi("127.0.0.1:$pXa", "http://127.0.0.1:$pXb/")
+    val m1 = get("/__rsapi/me?x=1"); check("Heimnetz → Vermittler A (samt Abfrage)", m1.code == 200 && String(m1.body) == """{"name":"API-A","q":"x=1"}""", "${m1.code} ${String(m1.body)}")
+    val ep = get("/__rsapi/echo", "POST", "nzb-inhalt".toByteArray()); check("POST an den Vermittler", String(ep.body) == "nzb-inhalt", String(ep.body))
+    var testRes: org.json.JSONObject? = null
+    RsConnection.testAsync("127.0.0.1:$pA", "127.0.0.1:$pB", "127.0.0.1:$pXa", "", withApi = true) { testRes = it }
+    check("Prüfen samt Vermittler", waitFor(8000) { testRes != null } && testRes!!.getJSONObject("apiLocal").getBoolean("ok") &&
+        testRes!!.getJSONObject("apiTailscale").getString("address") == "http://127.0.0.1:8099" && !testRes!!.getJSONObject("apiTailscale").getBoolean("ok"), testRes)
+    xa.stop(0)
+    val m2 = get("/__rsapi/me"); check("Vermittler weg → 502, Jellyfin-Weg bleibt", m2.code == 502 && (RsConnection.state.value as? RsConnection.State.Online)?.kind == RsConnection.Kind.LOCAL, "${m2.code} ${RsConnection.state.value}")
+    check("GET /hello → A (unberührt)", String(get("/hello").body) == "A")
+
     println("4. Heimnetz fällt weg → Tailscale, ohne Fehler für die Anfrage")
     a.stop(0)
     val f = get("/hello"); check("GET /hello → B (wiederholt über neuen Weg)", f.code == 200 && String(f.body) == "B", "${f.code} ${String(f.body)}")
     check("Zustand Tailscale", (RsConnection.state.value as? RsConnection.State.Online)?.kind == RsConnection.Kind.TAILSCALE, RsConnection.state.value)
+    val m3 = get("/__rsapi/me"); check("Tailscale → Vermittler B", m3.code == 200 && String(m3.body).contains("API-B"), "${m3.code} ${String(m3.body)}")
+    xb.stop(0)
 
     println("5. Heimnetz wieder da → zurück")
     a = upstream(pA, "A")

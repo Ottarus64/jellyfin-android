@@ -88,7 +88,10 @@ class RsConnectionBanner(private val activity: Activity, private val scope: Life
         holder.post { ViewCompat.requestApplyInsets(holder) }
 
         scope.launch {
-            RsConnection.state.collect { onState(it) }
+            RsConnection.state.collect {
+                onState(it)
+                RsBridge.pushState() // Zeichen am Profilbild der Webseite
+            }
         }
     }
 

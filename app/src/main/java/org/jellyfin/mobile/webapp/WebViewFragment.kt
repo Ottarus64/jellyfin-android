@@ -217,6 +217,11 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         addJavascriptInterface(externalPlayer, "ExternalPlayer")
         addJavascriptInterface(mediaSegments, "MediaSegments")
 
+        // Romeserver: Jellyfins eigenes Startlogo (index.html, bis die Seite ihre Skripte hat) nie zeigen – sonst blitzte es
+        // vor unserer Ladeanimation kurz auf, vor allem beim Neuladen (Wechsel Heimnetz/Tailscale). Gilt für jede Adresse.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            runCatching { WebViewCompat.addDocumentStartJavaScript(this, RsBridge.BOOT_STYLE_SCRIPT, setOf("*")) }
+        }
         // Romeserver: mitgenommene Anmeldung/Einstellungen (beim Wechsel der Adresse) vor allen Skripten einspielen
         if (RsConnection.peekStorageSeed() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             RsBridge.originOf(server.hostname.trimEnd('/'))?.let { origin ->

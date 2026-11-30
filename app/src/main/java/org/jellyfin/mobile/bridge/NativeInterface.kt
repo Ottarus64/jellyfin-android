@@ -99,6 +99,12 @@ class NativeInterface(private val context: Context) : KoinComponent {
         RsBridge.test(local, tailscale)
     }
 
+    /** Prüfen samt Romeserver-Vermittler (Anfragen/Seerr): {"local","tailscale","apiLocal","apiTailscale"} */
+    @JavascriptInterface
+    fun romeserverConnTestCfg(config: String?) {
+        RsBridge.testConfig(config)
+    }
+
     @JavascriptInterface
     fun romeserverConnSave(config: String?, origin: String?, seed: String?): String = RsBridge.save(config, origin, seed)
 

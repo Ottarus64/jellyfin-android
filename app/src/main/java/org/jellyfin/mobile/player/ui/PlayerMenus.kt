@@ -227,18 +227,14 @@ class PlayerMenus(
         ).joinToString("\n\n")
     }
 
+    // Romeserver: keine eigenen Knöpfe zum Springen (Kapitel vor/zurück) – gespult wird per Geste (doppelt tippen,
+    // wischen) und über die Zeitleiste; neben Wiedergabe stehen nur vorherige/nächste Folge
+    @Suppress("UNUSED_PARAMETER")
     private fun updateLayoutConstraints(hasChapters: Boolean) {
-        if (hasChapters) {
-            previousButton.updateLayoutParams<ConstraintLayout.LayoutParams> { endToStart = previousChapterButton.id }
-            nextButton.updateLayoutParams<ConstraintLayout.LayoutParams> { startToEnd = nextChapterButton.id }
-            previousChapterButton.isVisible = true
-            nextChapterButton.isVisible = true
-        } else {
-            previousButton.updateLayoutParams<ConstraintLayout.LayoutParams> { endToStart = playPauseContainer.id }
-            nextButton.updateLayoutParams<ConstraintLayout.LayoutParams> { startToEnd = playPauseContainer.id }
-            previousChapterButton.isVisible = false
-            nextChapterButton.isVisible = false
-        }
+        previousButton.updateLayoutParams<ConstraintLayout.LayoutParams> { endToStart = playPauseContainer.id }
+        nextButton.updateLayoutParams<ConstraintLayout.LayoutParams> { startToEnd = playPauseContainer.id }
+        previousChapterButton.isVisible = false
+        nextChapterButton.isVisible = false
     }
 
     private fun setChapterMarkings(chapters: List<ChapterInfo>?, runTimeTicks: Long?) {

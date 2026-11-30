@@ -31,6 +31,9 @@ object RsBridge {
         put("local", RsConnection.localAddress ?: "")
         put("tailscale", RsConnection.tailscaleAddress ?: "")
         put("proxy", RsConnection.PROXY_URL)
+        put("apiLocal", RsConnection.apiLocalAddress ?: "")
+        put("apiTailscale", RsConnection.apiTailscaleAddress ?: "")
+        put("apiPrefix", RsConnection.API_PREFIX)
         put(
             "state",
             when (st) {
@@ -44,11 +47,32 @@ object RsBridge {
             put("kind", if (st.kind == RsConnection.Kind.LOCAL) "local" else "tailscale")
             put("active", st.base)
             put("ms", st.latencyMs)
+            RsConnection.apiFor(st.base, st.kind)?.let { put("apiActive", it) }
         }
+    }
+
+    /** Zustand an die Webseite melden (Zeichen am Profilbild) – bei jedem Wechsel */
+    fun pushState() {
+        val json = statusJson().toString()
+        eval("window.__rsConn&&window.__rsConn(" + JSONObject.quote(json) + ")")
     }
 
     fun test(local: String?, tailscale: String?) {
         RsConnection.testAsync(local, tailscale) { result ->
+            eval("window.__rsConnTest&&window.__rsConnTest(" + JSONObject.quote(result.toString()) + ")")
+        }
+    }
+
+    /** Prüfen samt Vermittler: [config] = {"local","tailscale","apiLocal","apiTailscale"} */
+    fun testConfig(config: String?) {
+        val c = runCatching { JSONObject(config ?: "{}") }.getOrElse { JSONObject() }
+        RsConnection.testAsync(
+            c.optString("local"),
+            c.optString("tailscale"),
+            c.optString("apiLocal"),
+            c.optString("apiTailscale"),
+            withApi = true,
+        ) { result ->
             eval("window.__rsConnTest&&window.__rsConnTest(" + JSONObject.quote(result.toString()) + ")")
         }
     }
@@ -61,6 +85,7 @@ object RsBridge {
     fun save(config: String?, origin: String?, seed: String?): String = try {
         val c = JSONObject(config ?: "{}")
         val enable = c.optBoolean("enabled", true)
+        if (c.has("apiLocal") || c.has("apiTailscale")) RsConnection.saveApi(c.optString("apiLocal"), c.optString("apiTailscale"))
         RsConnection.save(c.optString("local"), c.optString("tailscale"), enable)
         val onProxy = RsConnection.isProxy(origin)
         val target: String? = when {
@@ -103,6 +128,12 @@ object RsBridge {
         val default = if (url.isHttps) 443 else 80
         return "${url.scheme}://${url.host}" + if (url.port != default) ":${url.port}" else ""
     }
+
+    /** Startskript für jede Seite: Jellyfins Startlogo ausblenden, Hintergrund wie der Startbildschirm der App */
+    const val BOOT_STYLE_SCRIPT = "(function(){try{if(document.getElementById('rs-boot-style'))return;" +
+        "var s=document.createElement('style');s.id='rs-boot-style';" +
+        "s.textContent='#reactRoot>.splashLogo,.splashLogo{display:none!important;animation:none!important}html{background-color:#18191C}';" +
+        "(document.head||document.documentElement).appendChild(s);}catch(e){}})();"
 
     /** Startskript: einmalig mitgenommenen Speicher in die neue Adresse einspielen (vor allen Skripten der Seite) */
     const val SEED_SCRIPT = "(function(){try{var n=window.NativeInterface;if(!n||!n.romeserverStorageSeed)return;" +
