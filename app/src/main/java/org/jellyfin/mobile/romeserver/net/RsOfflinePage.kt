@@ -61,9 +61,11 @@ input:focus{box-shadow:inset 0 0 0 2px var(--a)}
 (function(){
 var N=window.NativeInterface,st=document.getElementById('st'),sx=document.getElementById('sx');
 try{N&&N.romeserverOfflinePage&&N.romeserverOfflinePage();}catch(e){}
+var gone=false;
+function back(){if(gone)return;gone=true;try{document.querySelector('main').animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-6px)'}],{duration:220,easing:'ease-in',fill:'forwards'});}catch(e){}setTimeout(function(){location.reload();},230);}
 function busy(on){st.classList.toggle('busy',on);sx.textContent=on?'Suche Verbindung …':'Offline';}
 function poll(){fetch('/__romeserver/status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(s){
-if(s.state==='online'){location.reload();return;}busy(s.state==='probing');}).catch(function(){});}
+if(s.state==='online'){back();return;}busy(s.state==='probing');}).catch(function(){});}
 setInterval(poll,2000);
 document.getElementById('go').onclick=function(){busy(true);try{N.romeserverConnRetry();}catch(e){}setTimeout(poll,600);};
 document.getElementById('ln').onclick=function(){document.getElementById('f').classList.toggle('on');};
