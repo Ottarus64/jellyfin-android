@@ -57,6 +57,7 @@ import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import timber.log.Timber
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClient.FileChooserListener {
     val appPreferences: AppPreferences by inject()
@@ -226,6 +227,13 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         webViewClient = jellyfinWebViewClient
         webChromeClient = JellyfinWebChromeClient(this@WebViewFragment)
         settings.applyDefault()
+        // Romeserver: Schriftgröße des Systems nicht als „Text-Zoom“ (Chrome vergrößert Text dabei je nach Block verschieden –
+        // ein Bild einer Seite außerhalb der Seite und die Seite selbst hatten dann unterschiedlich große Schrift, und Texte
+        // „sprangen“ beim Wechsel; das gab es nur in der App), sondern als Grundschrift: alles in rem/em wächst gleichmäßig mit.
+        val fontScale = resources.configuration.fontScale
+        settings.textZoom = 100
+        settings.defaultFontSize = (16 * fontScale).roundToInt().coerceIn(12, 32)
+        settings.defaultFixedFontSize = (13 * fontScale).roundToInt().coerceIn(10, 26)
         addJavascriptInterface(NativeInterface(requireContext()), "NativeInterface")
         addJavascriptInterface(nativePlayer, "NativePlayer")
         addJavascriptInterface(externalPlayer, "ExternalPlayer")
