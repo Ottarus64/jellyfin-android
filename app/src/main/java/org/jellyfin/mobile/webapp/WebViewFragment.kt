@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
@@ -22,8 +23,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.interpolator.view.animation.FastOutLinearInInterpolator
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.webkit.WebViewAssetLoader.AssetsPathHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -56,7 +59,11 @@ import org.jellyfin.mobile.utils.runOnUiThread
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import timber.log.Timber
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClient.FileChooserListener {
@@ -108,6 +115,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         ) {
             override fun onConnectedToWebapp() {
                 SplashHandoff.onConnected()
+                RsBridge.webappShown()
+                offlineSwitching = false
                 val webViewBinding = webViewBinding ?: return
                 val webView = webViewBinding.webView
                 webView.removeCallbacks(timeoutRunnable)
@@ -183,6 +192,7 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         // Romeserver: Heimnetz/Tailscale – Einstellungen und Offline-Seite
         RsBridge.attach(webView)
         RsBridge.onOfflinePageShown = {
+            offlineSwitching = false
             webViewBinding?.let { binding ->
                 binding.webView.removeCallbacks(timeoutRunnable)
                 binding.webView.removeCallbacks(showLoadingContainerRunnable)
@@ -191,6 +201,7 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
                 SplashHandoff.release(fade = true)
             }
         }
+        watchOffline()
 
         // Setup WebView
         webView.initialize()
@@ -208,6 +219,101 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
                 webView.evaluateJavascript(function, null)
             }
         }
+    }
+
+    // ---- Romeserver: mitten in der App offline → nach ein paar Sekunden ruhig zur Offline-Seite ----
+    // Bisher blieb die (tote) Seite stehen, nur die Pille oben sagte „Offline“. Jetzt: ist der Server ein paar Sekunden
+    // lang nicht erreichbar (geprüft, nicht nur ein Aussetzer), blendet die Seite weich aus und die Offline-Seite blendet
+    // ein. Sie lädt von selbst wieder genau dieselbe Stelle, sobald der Server zurück ist. Nicht im Player (dort läuft evtl.
+    // noch Gepuffertes), nicht während man in ein Feld tippt, nicht im Hintergrund.
+    private var offlineSince = 0L
+    private var offlineJob: Job? = null
+    @Volatile private var offlineSwitching = false
+
+    private fun watchOffline() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                // (nach dem Zurückkommen erst die neue Prüfung abwarten – der alte Zustand kann veraltet sein)
+                val resumedAt = SystemClock.elapsedRealtime()
+                try {
+                    RsConnection.state.collect { state ->
+                        when (state) {
+                            is RsConnection.State.Online, RsConnection.State.Off -> {
+                                offlineSince = 0L
+                                offlineJob?.cancel()
+                            }
+                            RsConnection.State.Offline -> {
+                                if (offlineSince == 0L) offlineSince = SystemClock.elapsedRealtime()
+                                if (offlineJob?.isActive != true) offlineJob = launch { offlineCountdown(resumedAt) }
+                            }
+                            RsConnection.State.Probing -> Unit // (zwischen zwei Versuchen – zählt weiter als offline)
+                        }
+                    }
+                } finally {
+                    offlineJob?.cancel()
+                }
+            }
+        }
+    }
+
+    private suspend fun offlineCountdown(resumedAt: Long) {
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            val wait = maxOf(offlineSince + OFFLINE_SWITCH_MS - now, resumedAt + RESUME_SETTLE_MS - now)
+            if (wait > 0) delay(wait)
+            val state = RsConnection.state.value
+            if (state is RsConnection.State.Online || state == RsConnection.State.Off || RsBridge.offlinePageVisible) return
+            // gerade wird geprüft → Ergebnis abwarten
+            if (state == RsConnection.State.Probing || !canShowOffline()) {
+                delay(OFFLINE_RECHECK_MS)
+                continue
+            }
+            if (typingInPage()) {
+                delay(OFFLINE_RECHECK_MS)
+                continue
+            }
+            if (RsConnection.state.value == RsConnection.State.Offline && canShowOffline()) switchToOffline()
+            return
+        }
+    }
+
+    private fun canShowOffline(): Boolean =
+        connected && !offlineSwitching && !RsBridge.offlinePageVisible && isResumed &&
+            parentFragmentManager.findFragmentById(R.id.fragment_container) === this
+
+    /** Tippt man gerade in ein Feld der Seite? Dann nicht dazwischenfahren. */
+    private suspend fun typingInPage(): Boolean {
+        val webView = webViewBinding?.webView ?: return false
+        val result = CompletableDeferred<Boolean>()
+        webView.evaluateJavascript(
+            "(function(){var a=document.activeElement;return !!(a&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable))})()",
+        ) { result.complete(it == "true") }
+        return withTimeoutOrNull(1_000L) { result.await() } ?: false
+    }
+
+    private fun switchToOffline() {
+        val webView = webViewBinding?.webView ?: return
+        Timber.i("Romeserver: Server seit %d ms nicht erreichbar → Offline-Seite", SystemClock.elapsedRealtime() - offlineSince)
+        offlineSwitching = true
+        // Seite weich ausblenden (leicht kleiner, wie ein Seitenwechsel), darunter liegt die Hintergrundfarbe der App –
+        // dieselbe wie die der Offline-Seite, die danach selbst sanft hereinkommt
+        webView.animate().cancel()
+        webView.animate()
+            .alpha(0f).scaleX(OFFLINE_SCALE).scaleY(OFFLINE_SCALE)
+            .setDuration(OFFLINE_FADE_MS)
+            .setInterpolator(FastOutLinearInInterpolator())
+            .withLayer()
+            .withEndAction {
+                webView.scaleX = 1f
+                webView.scaleY = 1f
+                webView.reload() // gleiche Adresse – der Vermittler liefert jetzt die Offline-Seite, die später genau hierher zurückkehrt
+                // Notbremse: kommt keine der beiden Seiten, nicht unsichtbar bleiben
+                webView.postDelayed({
+                    offlineSwitching = false
+                    if (webView.alpha < 1f) webView.fadeIn()
+                }, OFFLINE_GUARD_MS)
+            }
+            .start()
     }
 
     override fun onInterceptBackPressed(): Boolean {
@@ -351,3 +457,11 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         return FileChooserParams.parseResult(resultCode, data)
     }
 }
+
+// Romeserver: Wechsel zur Offline-Seite
+private const val OFFLINE_SWITCH_MS = 4_000L // so lange (nach geprüftem „offline“) bleibt die Seite noch stehen
+private const val RESUME_SETTLE_MS = 1_500L // nach dem Zurückkommen: erst die frische Prüfung abwarten
+private const val OFFLINE_RECHECK_MS = 1_000L
+private const val OFFLINE_FADE_MS = 260L
+private const val OFFLINE_SCALE = 0.985f
+private const val OFFLINE_GUARD_MS = 10_000L

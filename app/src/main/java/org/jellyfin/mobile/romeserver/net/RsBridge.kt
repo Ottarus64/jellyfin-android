@@ -19,6 +19,13 @@ object RsBridge {
     /** WebViewFragment: Offline-Seite wird gezeigt → WebView sichtbar machen, nicht zur Serverauswahl springen */
     @Volatile var onOfflinePageShown: (() -> Unit)? = null
 
+    /** Hinweis-Pille oben: die Offline-Seite sagt es selbst → Pille weg */
+    @Volatile var onOfflinePageBanner: (() -> Unit)? = null
+
+    /** Gerade ist die Offline-Seite zu sehen (nicht Jellyfin) */
+    @Volatile var offlinePageVisible = false
+        private set
+
     fun attach(webView: WebView) {
         webRef = WeakReference(webView)
     }
@@ -119,7 +126,16 @@ object RsBridge {
     fun retry() = RsConnection.refreshAsync("Antippen")
 
     fun offlinePageShown() {
-        main.post { onOfflinePageShown?.invoke() }
+        offlinePageVisible = true
+        main.post {
+            onOfflinePageShown?.invoke()
+            onOfflinePageBanner?.invoke()
+        }
+    }
+
+    /** Jellyfin (die echte Seite) ist wieder geladen */
+    fun webappShown() {
+        offlinePageVisible = false
     }
 
     /** Origin (Schema://Host:Port) einer Adresse – für das Startskript, das den mitgenommenen Speicher einspielt */

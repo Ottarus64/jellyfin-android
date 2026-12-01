@@ -10,6 +10,7 @@ import android.webkit.WebView
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreenViewProvider
 import org.jellyfin.mobile.R
+import org.jellyfin.mobile.romeserver.net.RsBridge
 import timber.log.Timber
 import java.lang.ref.WeakReference
 
@@ -81,7 +82,8 @@ object SplashHandoff {
     fun onForeground(activity: Activity, webVisible: Boolean) {
         val away = if (backgroundAt == 0L) 0L else SystemClock.elapsedRealtime() - backgroundAt
         backgroundAt = 0L
-        if (!webVisible || away < IDLE_MS || active) return
+        // (auf der Offline-Seite gibt es kein Startbild der Webseite – die bleibt einfach stehen)
+        if (!webVisible || away < IDLE_MS || active || RsBridge.offlinePageVisible) return
         try {
             val decor = activity.window.decorView as ViewGroup
             val layer = View(activity).apply {

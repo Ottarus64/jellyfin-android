@@ -23,7 +23,8 @@ import org.jellyfin.mobile.utils.dip
 
 /**
  * Romeserver: kleine Pille oben in der Mitte.
- *  – Offline: bleibt stehen („Offline · Server nicht erreichbar“), Antippen prüft sofort neu.
+ *  – Offline: bleibt stehen („Offline · Server nicht erreichbar“), Antippen prüft sofort neu. Auf der Offline-Seite selbst
+ *    nicht (die sagt es schon).
  *  – Wechsel des Weges: kurz „Jetzt über Tailscale“ / „Wieder im Heimnetz“ (auch nach offline, wenn der Weg ein anderer ist).
  *  – Wieder online auf demselben Weg: der Offline-Hinweis geht einfach weg (keine eigene Meldung).
  * Beim Start der App (erste Verbindung) erscheint nichts – nur Änderungen werden gemeldet.
@@ -85,6 +86,7 @@ class RsConnectionBanner(private val activity: Activity, private val scope: Life
             insets
         }
         holder.post { ViewCompat.requestApplyInsets(holder) }
+        RsBridge.onOfflinePageBanner = { if (RsConnection.state.value !is RsConnection.State.Online) hide() }
 
         scope.launch {
             RsConnection.state.collect {
@@ -105,7 +107,7 @@ class RsConnectionBanner(private val activity: Activity, private val scope: Life
                 offlineJob?.cancel()
                 offlineJob = scope.launch {
                     delay(OFFLINE_DELAY_MS)
-                    if (RsConnection.state.value is RsConnection.State.Offline) {
+                    if (RsConnection.state.value is RsConnection.State.Offline && !RsBridge.offlinePageVisible) {
                         hideJob?.cancel()
                         setContent(state, "Offline · Server nicht erreichbar")
                         show()

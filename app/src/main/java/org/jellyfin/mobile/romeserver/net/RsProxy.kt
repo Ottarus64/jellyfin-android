@@ -245,6 +245,8 @@ object RsProxy {
                 Timber.i("Romeserver: %s %s über %s gescheitert (%s)", req.method, req.target.take(80), base, e.javaClass.simpleName)
                 RsConnection.reportFailure(base)
                 if (attempt++ == 0 && body !is Body.Stream) continue // einmal auf dem (neuen) Weg wiederholen
+                // Seitenaufruf (Neuladen, Start): lieber die Offline-Seite als ein Fehler – sonst springt die App zur Serverauswahl
+                if (req.method == "GET" && req.acceptsHtml) return serveOffline(req, output)
                 writeSimple(output, 502, "Bad Gateway", "text/plain; charset=utf-8", "Server nicht erreichbar".toByteArray())
                 return !req.wantsClose
             }
