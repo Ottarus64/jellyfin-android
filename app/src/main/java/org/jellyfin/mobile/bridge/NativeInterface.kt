@@ -128,6 +128,12 @@ class NativeInterface(private val context: Context) : KoinComponent {
         SplashHandoff.webShown(seamless)
     }
 
+    /** Romeserver: nach dem Zurückkommen – Startbild der Webseite steht (booted) oder kommt keines */
+    @JavascriptInterface
+    fun romeserverResume(booted: Boolean) {
+        SplashHandoff.resumeDone(booted)
+    }
+
     @JavascriptInterface
     fun enableFullscreen(): Boolean {
         emitEvent(ActivityEvent.ChangeFullscreen(true))

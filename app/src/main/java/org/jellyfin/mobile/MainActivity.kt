@@ -162,6 +162,8 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         orientationListener.enable()
         RsConnection.onForeground()
+        // nach langer Pause: ruhige Fläche bis zum Startbild der Webseite (nur wenn die Webseite gerade zu sehen ist, nicht im Player)
+        SplashHandoff.onForeground(this, supportFragmentManager.findFragmentById(R.id.fragment_container) is WebViewFragment)
     }
 
     private fun handleServerState(state: ServerState) {
@@ -217,6 +219,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         orientationListener.disable()
+        SplashHandoff.onBackground()
     }
 
     override fun onDestroy() {

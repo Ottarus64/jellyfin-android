@@ -41,6 +41,15 @@ object SplashHandoff {
     private var connectedAt = 0L
     private var webRef: WeakReference<WebView>? = null
 
+    // ---- Zurück nach längerer Pause ----
+    // Die Webseite zeigt dann ihr Startbild erneut und baut die Startseite von vorn auf (romeserver-extras, idleLimit: Handy
+    // 5 min). Android zeigt beim Zurückkommen aber sofort das letzte Bild der WebView – die alte Seite blitzte auf, bevor das
+    // Startbild der Webseite kam. Jetzt: schon vor dem ersten Bild eine ruhige Fläche (wie beim Start), die Webseite meldet
+    // sich mit [resumeDone], sobald ihr Startbild steht – oder dass keines kommt.
+    private const val IDLE_MS = 5 * 60_000L
+    private const val RESUME_HOLD_MS = 2_500L // Notbremse, falls die Webseite sich nicht meldet (ältere Skripte)
+    private var backgroundAt = 0L
+
     /** Android-Startbild geht – gleiche Fläche übernimmt. */
     fun takeOver(activity: Activity, provider: SplashScreenViewProvider) {
         try {
@@ -61,6 +70,38 @@ object SplashHandoff {
             provider.remove()
             release(fade = false)
         }
+    }
+
+    /** App geht in den Hintergrund. */
+    fun onBackground() {
+        backgroundAt = SystemClock.elapsedRealtime()
+    }
+
+    /** App kommt zurück: nach langer Pause die Fläche legen, bevor Android das alte Bild der Seite zeigt. */
+    fun onForeground(activity: Activity, webVisible: Boolean) {
+        val away = if (backgroundAt == 0L) 0L else SystemClock.elapsedRealtime() - backgroundAt
+        backgroundAt = 0L
+        if (!webVisible || away < IDLE_MS || active) return
+        try {
+            val decor = activity.window.decorView as ViewGroup
+            val layer = View(activity).apply {
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.theme_background))
+                isClickable = true
+                elevation = 1000f
+            }
+            decor.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            overlay = layer
+            active = true
+            connectedAt = SystemClock.uptimeMillis()
+            main.postDelayed({ if (overlay === layer) release(fade = true) }, RESUME_HOLD_MS)
+        } catch (e: RuntimeException) {
+            Timber.e(e, "Resume cover failed")
+        }
+    }
+
+    /** Webseite nach dem Zurückkommen: ihr Startbild steht (booted) → Fläche sofort weg; kein Startbild → weich weg. */
+    fun resumeDone(booted: Boolean) = main.post {
+        if (active) release(fade = !booted)
     }
 
     /** WebView merken (für spätere Erweiterungen; die Übergabe braucht keine Lage mehr). */
