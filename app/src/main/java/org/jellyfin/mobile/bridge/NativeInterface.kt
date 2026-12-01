@@ -20,6 +20,7 @@ import org.jellyfin.mobile.events.ActivityEvent
 import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.romeserver.RomeserverTheme
+import org.jellyfin.mobile.romeserver.RsUpdater
 import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.romeserver.net.RsBridge
 import org.jellyfin.mobile.romeserver.net.RsConnection
@@ -126,6 +127,31 @@ class NativeInterface(private val context: Context) : KoinComponent {
     @JavascriptInterface
     fun romeserverSplashShown(seamless: Boolean) {
         SplashHandoff.webShown(seamless)
+    }
+
+    // ---- Romeserver: App-Update (Anzeige in der Webseite, Arbeit in RsUpdater) ----
+    @JavascriptInterface
+    fun romeserverAppInfo(): String {
+        RsUpdater.init(context)
+        return RsUpdater.info().toString()
+    }
+
+    /** Nach Updates sehen; Antwort kommt über window.__rsUpdate */
+    @JavascriptInterface
+    fun romeserverUpdateCheck(force: Boolean) {
+        RsUpdater.init(context)
+        RsUpdater.check(force)
+    }
+
+    @JavascriptInterface
+    fun romeserverUpdateStart() {
+        RsUpdater.init(context)
+        RsUpdater.start()
+    }
+
+    @JavascriptInterface
+    fun romeserverUpdateCancel() {
+        RsUpdater.cancel()
     }
 
     /** Romeserver: nach dem Zurückkommen – Startbild der Webseite steht (booted) oder kommt keines */

@@ -22,6 +22,10 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Romeserver: App-Updates aus der App (RsUpdater) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -103,6 +107,14 @@
             android:readPermission="android.permission.MEDIA_CONTENT_CONTROL" />
 
         <receiver android:name="org.jellyfin.mobile.downloads.DownloadBroadcastReceiver" />
+
+        <receiver
+            android:name="org.jellyfin.mobile.romeserver.RsUpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <meta-data
             android:name="com.google.android.gms.version"

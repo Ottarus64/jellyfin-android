@@ -59,6 +59,11 @@ object RsBridge {
     }
 
     /** Zustand an die Webseite melden (Zeichen am Profilbild) – bei jedem Wechsel */
+    /** App-Update: Zustand an die Webseite (romeserver-extras zeigt ihn an) */
+    fun pushUpdate(json: String) {
+        eval("window.__rsUpdate&&window.__rsUpdate(" + JSONObject.quote(json) + ")")
+    }
+
     fun pushState() {
         val json = statusJson().toString()
         eval("window.__rsConn&&window.__rsConn(" + JSONObject.quote(json) + ")")

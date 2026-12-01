@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # (für die Änderungen seit dem letzten Release)
 
       - name: Java einrichten
         uses: actions/setup-java@v4
@@ -71,10 +73,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Notizen: eine Zeile je Änderung seit dem letzten Release – die App zeigt sie im Update-Blatt
+          PREV=$(git tag -l 'rs-*' --sort=-v:refname | head -1)
+          if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="-1"; fi
+          git log $RANGE --no-merges --format='• %s' | head -12 > notes.md
+          [ -s notes.md ] || git log -1 --format='• %s' > notes.md
+          printf '\nGebaut aus %s\n' "${GITHUB_SHA::7}" >> notes.md
           gh release create "$RS_TAG" "out/Romeserver-$JELLYFIN_VERSION.apk" \
             --target "$GITHUB_SHA" \
             --title "Romeserver $JELLYFIN_VERSION" \
-            --notes "Gebaut aus ${GITHUB_SHA::7} ($(git log -1 --format=%s))"
+            --notes-file notes.md
 
       - name: Schlüssel entfernen
         if: always()

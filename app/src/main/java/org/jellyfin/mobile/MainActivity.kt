@@ -27,6 +27,7 @@ import org.jellyfin.mobile.player.cast.Chromecast
 import org.jellyfin.mobile.player.cast.IChromecast
 import org.jellyfin.mobile.player.ui.PlayerFragment
 import org.jellyfin.mobile.romeserver.RomeserverTheme
+import org.jellyfin.mobile.romeserver.RsUpdater
 import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.romeserver.net.RsConnection
 import org.jellyfin.mobile.romeserver.net.RsConnectionBanner
@@ -138,6 +139,7 @@ class MainActivity : AppCompatActivity() {
 
         // Romeserver: Heimnetz/Tailscale – Hinweis oben und Serverwechsel beim Ein-/Ausschalten
         RsConnectionBanner(this, lifecycleScope)
+        RsUpdater.init(this)
         RsConnection.switchServerHook = { hostname ->
             lifecycleScope.launch { mainViewModel.switchServer(hostname) }
         }
@@ -156,6 +158,13 @@ class MainActivity : AppCompatActivity() {
 
         // Setup Chromecast
         chromecast.initializePlugin(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Romeserver: zurück aus „Unbekannte Apps installieren“ → Update geht weiter; Meldung „aktualisiert“ weg
+        RsUpdater.onResume()
+        RsUpdater.clearNotice()
     }
 
     override fun onStart() {
