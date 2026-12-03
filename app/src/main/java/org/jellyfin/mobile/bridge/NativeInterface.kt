@@ -129,6 +129,12 @@ class NativeInterface(private val context: Context) : KoinComponent {
         SplashHandoff.webShown(seamless)
     }
 
+    /** Romeserver: Notfall nach wiederholtem Absturz der Weboberfläche – Zwischenspeicher leeren und neu laden */
+    @JavascriptInterface
+    fun romeserverClearWebCache() {
+        RsBridge.clearWebCacheAndReload()
+    }
+
     // ---- Romeserver: App-Update (Anzeige in der Webseite, Arbeit in RsUpdater) ----
     @JavascriptInterface
     fun romeserverAppInfo(): String {

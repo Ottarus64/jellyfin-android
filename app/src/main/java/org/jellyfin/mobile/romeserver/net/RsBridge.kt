@@ -32,6 +32,22 @@ object RsBridge {
 
     private fun eval(js: String) = main.post { webRef?.get()?.evaluateJavascript(js, null) }
 
+    /**
+     * Notfall (Jellyfin stürzt beim Start immer wieder ab): Zwischenspeicher der WebView leeren und neu laden.
+     * Anmeldung und Einstellungen (localStorage) bleiben – nur zwischengespeicherte Dateien und Antworten gehen.
+     */
+    fun clearWebCacheAndReload() {
+        main.post {
+            val web = webRef?.get() ?: return@post
+            try {
+                web.clearCache(true)
+            } catch (e: RuntimeException) {
+                timber.log.Timber.w(e, "Romeserver: Zwischenspeicher nicht zu leeren")
+            }
+            web.reload()
+        }
+    }
+
     fun statusJson(): JSONObject = JSONObject().apply {
         val st = RsConnection.state.value
         put("enabled", RsConnection.enabled)
