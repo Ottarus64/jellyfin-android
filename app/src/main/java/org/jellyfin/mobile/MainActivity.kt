@@ -1,10 +1,12 @@
 package org.jellyfin.mobile
 
+import android.app.ActivityManager
 import android.app.Service
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
@@ -110,6 +112,14 @@ class MainActivity : AppCompatActivity() {
         )
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        // Romeserver: Android zeigt beim Zurückkehren zuerst ein Bildschirmfoto vom Verlassen (die Startseite) – nach langer
+        // Pause blitzte so die alte Startseite auf, bevor der Startbildschirm kam. Ohne dieses Foto zeigt Android nur die
+        // Hintergrundfarbe der App (auch in der Übersicht der offenen Apps).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+            setTaskDescription(ActivityManager.TaskDescription.Builder().setBackgroundColor(RS_BG).setPrimaryColor(RS_BG).build())
+        }
 
         // Check WebView support
         if (!isWebViewSupported()) {
@@ -237,3 +247,6 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 }
+
+// Romeserver: Hintergrundfarbe (wie Startbildschirm und Webseite)
+private const val RS_BG = 0xFF18191C.toInt()

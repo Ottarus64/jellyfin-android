@@ -128,6 +128,7 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
                     if (!webView.isVisible || webView.alpha < 1f) webView.fadeIn()
                 }
                 requestNoBatteryOptimizations(webViewBinding.root)
+                runOnUiThread { watchFirstLogin() }
             }
 
             override fun onErrorReceived() {
@@ -217,6 +218,49 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         lifecycleScope.launch {
             for (function in webappFunctionChannel) {
                 webView.evaluateJavascript(function, null)
+            }
+        }
+    }
+
+    // ---- Romeserver: erste Anmeldung → einmal neu laden ----
+    // Die Romeserver-Erweiterung (eigene Startseite usw.) liefert der Server erst an angemeldete Nutzer aus. Nach der allerersten
+    // Anmeldung wechselt Jellyfin aber ohne Neuladen zur Startseite – die Erweiterung fehlte dann, bis man die App neu startete.
+    // Jetzt: Seite war beim Laden noch abgemeldet, ist jetzt angemeldet, und die Erweiterung fehlt → einmal neu laden.
+    private var loginWatch: Job? = null
+
+    private fun watchFirstLogin() {
+        if (loginWatch?.isActive == true || firstLoginReloaded) return
+        loginWatch = viewLifecycleOwner.lifecycleScope.launch {
+            var sawLoggedOut = false
+            var missing = 0
+            val started = SystemClock.elapsedRealtime()
+            while (SystemClock.elapsedRealtime() - started < LOGIN_WATCH_MS) {
+                delay(LOGIN_CHECK_MS)
+                val webView = webViewBinding?.webView ?: return@launch
+                if (RsBridge.offlinePageVisible) continue
+                val state = CompletableDeferred<String>()
+                webView.evaluateJavascript(
+                    "(function(){try{var a=window.ApiClient,u=!!(a&&a.getCurrentUserId&&a.getCurrentUserId()&&a.accessToken&&a.accessToken());" +
+                        "return (u?'u':'-')+(window.__rsExtras?'r':'-')+(/^#\\/(login|selectserver|startup|forgotpassword)/i.test(location.hash||'')?'l':'-')}catch(e){return '---'}})()",
+                ) { state.complete(it.trim('"')) }
+                val st = withTimeoutOrNull(1_000L) { state.await() } ?: continue
+                val loggedIn = st.getOrNull(0) == 'u'
+                val extras = st.getOrNull(1) == 'r'
+                val onLogin = st.getOrNull(2) == 'l'
+                if (extras) return@launch // alles da
+                if (!loggedIn || onLogin) {
+                    sawLoggedOut = true
+                    missing = 0
+                    continue
+                }
+                // angemeldet, Erweiterung fehlt: nur wenn die Anmeldung in DIESER Seite passierte (sonst hat der Server
+                // schlicht keine Erweiterung – dann nicht ständig neu laden); kurz bestätigen (sie lädt evtl. gerade)
+                if (sawLoggedOut && ++missing >= 2) {
+                    firstLoginReloaded = true
+                    Timber.i("Romeserver: nach der Anmeldung fehlt die Erweiterung → einmal neu laden")
+                    webView.reload()
+                    return@launch
+                }
             }
         }
     }
@@ -457,6 +501,12 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         return FileChooserParams.parseResult(resultCode, data)
     }
 }
+
+// Romeserver: erste Anmeldung
+private const val LOGIN_WATCH_MS = 15 * 60_000L
+private const val LOGIN_CHECK_MS = 1_500L
+
+@Volatile private var firstLoginReloaded = false
 
 // Romeserver: Wechsel zur Offline-Seite
 private const val OFFLINE_SWITCH_MS = 4_000L // so lange (nach geprüftem „offline“) bleibt die Seite noch stehen
