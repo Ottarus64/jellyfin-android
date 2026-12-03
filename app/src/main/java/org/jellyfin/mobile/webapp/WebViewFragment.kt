@@ -258,7 +258,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
                 if (sawLoggedOut && ++missing >= 2) {
                     firstLoginReloaded = true
                     Timber.i("Romeserver: nach der Anmeldung fehlt die Erweiterung → einmal neu laden")
-                    webView.reload()
+                    activity?.let { SplashHandoff.coverForReload(it) }
+                    webView.postDelayed({ webView.reload() }, RELOAD_AFTER_COVER_MS)
                     return@launch
                 }
             }
@@ -393,6 +394,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         // vor unserer Ladeanimation kurz auf, vor allem beim Neuladen (Wechsel Heimnetz/Tailscale). Gilt für jede Adresse.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             runCatching { WebViewCompat.addDocumentStartJavaScript(this, RsBridge.BOOT_STYLE_SCRIPT, setOf("*")) }
+            // Romeserver: Bild, das ein Neuladen überdauern soll (z. B. „Willkommen“ nach der ersten Anmeldung), sofort wieder da
+            runCatching { WebViewCompat.addDocumentStartJavaScript(this, RsBridge.CARRY_SCRIPT, setOf("*")) }
         }
         // Romeserver: mitgenommene Anmeldung/Einstellungen (beim Wechsel der Adresse) vor allen Skripten einspielen
         if (RsConnection.peekStorageSeed() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -505,6 +508,7 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
 // Romeserver: erste Anmeldung
 private const val LOGIN_WATCH_MS = 15 * 60_000L
 private const val LOGIN_CHECK_MS = 1_500L
+private const val RELOAD_AFTER_COVER_MS = 60L
 
 @Volatile private var firstLoginReloaded = false
 

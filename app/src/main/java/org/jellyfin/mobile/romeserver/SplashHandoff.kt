@@ -73,6 +73,51 @@ object SplashHandoff {
         }
     }
 
+    // ---- Nach der Serverwahl / vor einem Neuladen ----
+    // Die Webseite lädt dann zum ersten Mal (nichts im Zwischenspeicher): ohne Fläche sah man die Anmeldeseite erst
+    // ungestylt und ein paar Sekunden später sprang alles (Logo, Plakatwand) hinein. Jetzt liegt derselbe ruhige Grund
+    // darüber, bis die Webseite ihr Startbild zeigt ([webShown]) – das baut sich darauf auf und gibt die fertige Seite frei.
+    private const val COVER_CONNECT_MS = 9_000L // erstes Laden über das Netz darf länger dauern
+    private const val COVER_WEB_GRACE_MS = 9_000L
+    private var webGraceMs = WEB_GRACE_MS
+
+    /** Ruhige Fläche über die App legen (ohne Übergang – der Inhalt darunter ist schon ausgeblendet oder gleich dunkel). */
+    fun cover(activity: Activity) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { cover(activity) }
+            return
+        }
+        if (active || activity.isFinishing) return
+        try {
+            val decor = activity.window.decorView as ViewGroup
+            val layer = View(activity).apply {
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.theme_background))
+                isClickable = true
+                elevation = 1000f
+            }
+            decor.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            overlay = layer
+            active = true
+            connectedAt = 0L
+            webGraceMs = COVER_WEB_GRACE_MS
+            main.postDelayed({ if (overlay === layer) release(fade = true) }, MAX_HOLD_MS)
+            main.postDelayed({ if (overlay === layer && connectedAt == 0L) release(fade = true) }, COVER_CONNECT_MS)
+        } catch (e: RuntimeException) {
+            Timber.e(e, "Cover failed")
+        }
+    }
+
+    /** Neu laden steht an (z. B. Erweiterung fehlte nach der Anmeldung): Fläche, bis das Startbild der Webseite steht. */
+    fun coverForReload(activity: Activity) = main.post {
+        cover(activity)
+        // die Seite ist schon verbunden – ab jetzt zählt die Wartezeit auf ihr Startbild
+        if (active) {
+            connectedAt = SystemClock.uptimeMillis()
+            val layer = overlay
+            main.postDelayed({ if (overlay === layer) release(fade = true) }, COVER_WEB_GRACE_MS)
+        }
+    }
+
     /** App geht in den Hintergrund. */
     fun onBackground() {
         backgroundAt = SystemClock.elapsedRealtime()
@@ -115,7 +160,8 @@ object SplashHandoff {
     fun onConnected() = main.post {
         if (connectedAt != 0L) return@post
         connectedAt = SystemClock.uptimeMillis()
-        if (active) main.postDelayed({ release(fade = true) }, WEB_GRACE_MS)
+        val layer = overlay
+        if (active) main.postDelayed({ if (overlay === layer) release(fade = true) }, webGraceMs)
     }
 
     /**
@@ -142,6 +188,7 @@ object SplashHandoff {
         val layer = overlay ?: return
         overlay = null
         active = false
+        webGraceMs = WEB_GRACE_MS
         main.removeCallbacksAndMessages(null)
         if (fade) {
             layer.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction { (layer.parent as? ViewGroup)?.removeView(layer) }.start()

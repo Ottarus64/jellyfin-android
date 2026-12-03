@@ -172,6 +172,25 @@ object RsBridge {
         "s.textContent='#reactRoot>.splashLogo,.splashLogo{display:none!important;animation:none!important}html{background-color:#18191C}';" +
         "(document.head||document.documentElement).appendChild(s);}catch(e){}})();"
 
+    /**
+     * Startskript: ein Bild, das ein Neuladen überdauern soll (romeserver-extras legt es vorher in sessionStorage „rs-carry“
+     * ab: {t, id, html, css}), sofort wieder hinlegen – noch bevor die Seite irgendetwas zeichnet. So bleibt z. B. der
+     * „Willkommen“-Bildschirm nach der ersten Anmeldung über das Neuladen hinweg stehen, ohne Blitzen und ohne Neustart der
+     * Bewegung (Elemente mit data-rs-t0 laufen mit derselben Phase weiter). Höchstens 20 s alt; die Erweiterung räumt auf.
+     */
+    const val CARRY_SCRIPT = "(function(){try{var w=JSON.parse(sessionStorage.getItem('rs-carry')||'null');" +
+        "if(!w||!w.html||!w.id||Date.now()-w.t>20000)return;" +
+        "var go=function(){if(document.getElementById(w.id))return;var d=document.createElement('div');d.innerHTML=w.html;" +
+        "var e=d.firstElementChild;if(!e)return;var a=e.querySelectorAll('[data-rs-t0]'),n=Date.now();" +
+        "for(var i=0;i<a.length;i++)a[i].style.animationDelay=-(n-(+a[i].getAttribute('data-rs-t0')))+'ms';" +
+        "if(w.css){var s=document.createElement('style');s.textContent=w.css;e.insertBefore(s,e.firstChild);}" +
+        "e.setAttribute('data-rs-carried','1');document.documentElement.appendChild(e);" +
+        // Notbremse: übernimmt die Erweiterung das Bild nicht (fehlt, Fehler), blendet es von selbst aus
+        "setTimeout(function(){if(e.isConnected&&!e.hasAttribute('data-rs-adopted')){e.style.transition='opacity .4s';" +
+        "e.style.opacity='0';setTimeout(function(){e.remove();},450);}},w.max||12000);};" +
+        "if(document.documentElement)go();else new MutationObserver(function(m,o){if(document.documentElement){o.disconnect();go();}})" +
+        ".observe(document,{childList:true});}catch(e){}})();"
+
     /** Startskript: einmalig mitgenommenen Speicher in die neue Adresse einspielen (vor allen Skripten der Seite) */
     const val SEED_SCRIPT = "(function(){try{var n=window.NativeInterface;if(!n||!n.romeserverStorageSeed)return;" +
         "var s=n.romeserverStorageSeed();if(!s)return;var o=JSON.parse(s);" +

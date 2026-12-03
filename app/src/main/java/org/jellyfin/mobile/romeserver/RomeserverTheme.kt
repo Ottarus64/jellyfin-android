@@ -53,6 +53,9 @@ object RomeserverTheme {
 
     fun accent(): Int = accent
 
+    /** gefüllte Variante (Knöpfe) */
+    fun fill(): Int = fill
+
     /** Farben im Player setzen (Zeitleiste, Ladeanzeige, Gesten-Balken, „Überspringen“) */
     fun applyToPlayer(player: FragmentPlayerBinding, controls: ExoPlayerControlViewBinding) {
         val accentList = ColorStateList.valueOf(accent)

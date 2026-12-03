@@ -12,7 +12,6 @@ import org.jellyfin.mobile.databinding.FragmentComposeBinding
 import org.jellyfin.mobile.ui.screens.connect.ConnectScreen
 import org.jellyfin.mobile.ui.utils.AppTheme
 import org.jellyfin.mobile.utils.Constants
-import org.jellyfin.mobile.utils.applyWindowInsetsAsMargins
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class ConnectFragment : Fragment() {
@@ -23,7 +22,8 @@ class ConnectFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _viewBinding = FragmentComposeBinding.inflate(inflater, container, false)
-        return composeView.apply { applyWindowInsetsAsMargins() }
+        // Romeserver: randlos – der Grund reicht unter die Leisten, der Inhalt hält selbst Abstand (systemBarsPadding)
+        return composeView
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

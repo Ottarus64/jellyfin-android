@@ -187,6 +187,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 is ServerState.Available -> {
+                    // Romeserver: von „Mit Server verbinden“ zur Webseite – ruhiger Grund, bis deren Startbild steht
+                    if (currentFragment is ConnectFragment) SplashHandoff.cover(this@MainActivity)
                     if (currentFragment !is WebViewFragment || currentFragment.server != state.server) {
                         replaceFragment<WebViewFragment>(
                             Bundle().apply {

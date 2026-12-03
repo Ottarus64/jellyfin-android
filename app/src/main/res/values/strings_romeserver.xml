@@ -2,4 +2,19 @@
 <!-- Romeserver: eigene Texte (getrennt von den Jellyfin-Übersetzungen, damit Updates von Jellyfin nicht kollidieren) -->
 <resources>
     <string name="romeserver_intro_playing" translatable="false">Intro wird abgespielt…</string>
+    <!-- Seite „Mit Server verbinden“ -->
+    <string name="rs_connect_title" translatable="false">Willkommen</string>
+    <string name="rs_connect_subtitle" translatable="false">Verbinde die App mit deinem Server.</string>
+    <string name="rs_connect_label" translatable="false">Serveradresse</string>
+    <string name="rs_connect_placeholder" translatable="false">z. B. 192.168.1.10:8096</string>
+    <string name="rs_connect_button" translatable="false">Verbinden</string>
+    <string name="rs_connect_busy" translatable="false">Verbinde …</string>
+    <string name="rs_connect_search" translatable="false">Im Netzwerk suchen</string>
+    <string name="rs_connect_list_title" translatable="false">Server in der Nähe</string>
+    <string name="rs_connect_searching" translatable="false">Suche im Netzwerk …</string>
+    <string name="rs_connect_none" translatable="false">Noch nichts gefunden. Sind Handy und Server im selben WLAN?</string>
+    <string name="rs_connect_saved" translatable="false">Zuletzt verwendet</string>
+    <string name="rs_connect_found" translatable="false">Im Netzwerk gefunden</string>
+    <string name="rs_connect_back" translatable="false">Zurück</string>
+    <string name="rs_connect_downloads" translatable="false">Heruntergeladenes ansehen</string>
 </resources>
