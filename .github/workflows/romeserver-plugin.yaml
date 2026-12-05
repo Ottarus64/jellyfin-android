@@ -1,0 +1,89 @@
+name: Romeserver / Server-Plugin
+
+# Baut das Jellyfin-Plugin „Romeserver“ (server-plugin/), legt es als Release „rsp-<Version>“ ab und trägt die Version in
+# server-plugin/manifest.json ein – das ist die Paketquelle für Jellyfin (Dashboard → Plugins → Paketquellen):
+#   https://raw.githubusercontent.com/Ottarus64/jellyfin-android/romeserver/server-plugin/manifest.json
+# Neue Version: <AssemblyVersion> in der .csproj erhöhen.
+
+on:
+  push:
+    branches:
+      - romeserver
+    paths:
+      - 'server-plugin/Jellyfin.Plugin.Romeserver/**'
+      - '.github/workflows/romeserver-plugin.yaml'
+  workflow_dispatch:
+
+concurrency:
+  group: romeserver-plugin
+  cancel-in-progress: false
+
+jobs:
+  plugin:
+    name: Plugin bauen und veröffentlichen
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.repository_owner, 'jellyfin') }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: romeserver
+
+      - name: .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version
+        run: |
+          V=$(grep -oP '(?<=<AssemblyVersion>)[^<]+' server-plugin/Jellyfin.Plugin.Romeserver/Jellyfin.Plugin.Romeserver.csproj)
+          echo "V=$V" >> "$GITHUB_ENV"
+          echo "Plugin-Version $V"
+
+      - name: Bauen
+        run: dotnet publish server-plugin/Jellyfin.Plugin.Romeserver -c Release -o out --nologo
+
+      - name: Paket
+        run: |
+          ls -la out
+          mkdir pkg
+          cp out/Jellyfin.Plugin.Romeserver.dll pkg/
+          cd pkg && zip -q "../romeserver_${V}.zip" Jellyfin.Plugin.Romeserver.dll && cd ..
+          echo "MD5=$(md5sum "romeserver_${V}.zip" | cut -d' ' -f1 | tr a-f A-F)" >> "$GITHUB_ENV"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="rsp-${V}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "romeserver_${V}.zip" --clobber
+          else
+            gh release create "$TAG" "romeserver_${V}.zip" --target romeserver --title "Romeserver-Plugin ${V}" \
+              --notes "Jellyfin-Plugin „Romeserver“ ${V} (Jellyfin 12). Installation über die Paketquelle server-plugin/manifest.json."
+          fi
+
+      - name: Paketquelle aktualisieren
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          p = 'server-plugin/manifest.json'
+          m = json.load(open(p, encoding='utf-8'))
+          v = os.environ['V']
+          url = f"https://github.com/{os.environ['REPO']}/releases/download/rsp-{v}/romeserver_{v}.zip"
+          entry = {"version": v, "changelog": f"Romeserver-Plugin {v}", "targetAbi": "12.0.0.0", "sourceUrl": url,
+                   "checksum": os.environ['MD5'], "timestamp": datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%S')}
+          m[0]['versions'] = [entry] + [x for x in m[0]['versions'] if x.get('version') != v]
+          json.dump(m, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+          open(p, 'a').write('\n')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server-plugin/manifest.json
+          if git diff --cached --quiet; then echo "Paketquelle unverändert"; exit 0; fi
+          git commit -m "Romeserver-Plugin ${V}: Paketquelle [skip ci]"
+          git push origin HEAD:romeserver

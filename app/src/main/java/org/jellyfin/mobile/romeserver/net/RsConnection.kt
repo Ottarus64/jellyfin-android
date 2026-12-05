@@ -114,6 +114,7 @@ object RsConnection {
         initialized = true
         val app = context.applicationContext
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        RsProxy.storageDir = java.io.File(app.filesDir, "rs-extras")
         registerNetworkCallback(app)
         if (enabled) {
             RsProxy.start()

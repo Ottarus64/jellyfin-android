@@ -1,0 +1,12 @@
+[
+  {
+    "guid": "5f368216-7ab5-4144-b0d2-06bac2327cf1",
+    "name": "Romeserver",
+    "overview": "Romeserver-Erweiterung ausliefern und einbinden",
+    "description": "Liefert die Romeserver-Erweiterung als eigene, zwischenspeicherbare Datei aus und bindet sie in jede Seite der Weboberfläche ein – auch auf der Anmeldeseite. Die Datei wird auf der Einstellungsseite des Plugins hochgeladen.",
+    "owner": "Ottarus64",
+    "category": "General",
+    "imageUrl": "",
+    "versions": []
+  }
+]

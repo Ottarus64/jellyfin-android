@@ -14,6 +14,7 @@ import timber.log.Timber
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -22,6 +23,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.security.MessageDigest
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -231,6 +233,7 @@ object RsProxy {
         val body = readBody(req, input)
         if (req.target.startsWith("/__romeserver/")) return serveInternal(req, output)
         if (isApiTarget(req.target)) return serveApi(req, body, output)
+        if (req.method == "GET" || req.method == "HEAD") EXTRAS_RX.find(req.target)?.let { m -> return serveExtras(req, m.groupValues[1].lowercase(Locale.ROOT), output) }
 
         var attempt = 0
         while (true) {
@@ -399,6 +402,73 @@ object RsProxy {
         output.write(body)
         output.flush()
     }
+
+    // ---- Romeserver-Erweiterung: Kopie in der App ----
+    // Das Romeserver-Plugin liefert die Erweiterung unter /Romeserver/extras.js?v=<Fingerabdruck>. Die App behält die zuletzt
+    // geladene Fassung selbst (übersteht auch ein Leeren des WebView-Zwischenspeichers) und gibt sie sofort heraus, ohne den
+    // Server zu fragen – der Fingerabdruck in der Adresse garantiert, dass es genau diese Fassung ist (wird beim Speichern
+    // nachgerechnet). Neue Fassung → neue Adresse → einmal vom Server, dann wieder aus der App.
+    private val EXTRAS_RX = Regex("^/(?:[^?#]*/)?Romeserver/extras\\.js\\?(?:[^#]*&)?v=([0-9a-fA-F]{16})(?:[&#]|$)")
+    private const val EXTRAS_MAX = 16 * 1024 * 1024
+
+    /** Ablage für die Kopie (RsConnection.init setzt sie) */
+    @Volatile var storageDir: File? = null
+
+    private fun serveExtras(req: Req, v: String, output: OutputStream): Boolean {
+        val file = storageDir?.let { File(it, "extras-$v.js") }
+        if (file != null && file.isFile) {
+            val bytes = try {
+                file.readBytes()
+            } catch (e: IOException) {
+                null
+            }
+            if (bytes != null) return writeExtras(req, v, bytes, output)
+        }
+        val base = RsConnection.awaitUpstream(UPSTREAM_WAIT_MS) ?: return serveOffline(req, output)
+        return try {
+            client.newCall(Request.Builder().url(base + req.target).build()).execute().use { response ->
+                val bytes = if (response.code == 200) response.body?.bytes() else null
+                if (bytes == null || bytes.size > EXTRAS_MAX) {
+                    writeSimple(output, response.code.takeIf { it != 200 } ?: 502, "Fehler", "text/plain; charset=utf-8", ByteArray(0))
+                    return@use !req.wantsClose
+                }
+                if (sha256Hex(bytes).startsWith(v)) keepExtras(v, bytes, file)
+                writeExtras(req, v, bytes, output)
+            }
+        } catch (e: IOException) {
+            RsConnection.reportFailure(base)
+            writeSimple(output, 502, "Bad Gateway", "text/plain; charset=utf-8", "Server nicht erreichbar".toByteArray())
+            !req.wantsClose
+        }
+    }
+
+    private fun keepExtras(v: String, bytes: ByteArray, file: File?) {
+        val dir = storageDir ?: return
+        try {
+            dir.mkdirs()
+            val tmp = File(dir, "extras-$v.tmp")
+            tmp.writeBytes(bytes)
+            val target = file ?: File(dir, "extras-$v.js")
+            if (!tmp.renameTo(target)) tmp.delete()
+            dir.listFiles()?.forEach { f -> if (f.name.startsWith("extras-") && f.name != target.name) f.delete() }
+        } catch (e: IOException) {
+            Timber.w(e, "Romeserver: Kopie der Erweiterung nicht gespeichert")
+        }
+    }
+
+    private fun writeExtras(req: Req, v: String, bytes: ByteArray, output: OutputStream): Boolean {
+        val keepAlive = !req.wantsClose
+        val head = "HTTP/1.1 200 OK\r\nContent-Type: application/javascript; charset=utf-8\r\nContent-Length: ${bytes.size}\r\n" +
+            "Cache-Control: public, max-age=31536000, immutable\r\nETag: \"$v\"\r\n" +
+            (if (keepAlive) "Connection: keep-alive\r\n" else "Connection: close\r\n") + "\r\n"
+        output.write(head.toByteArray(Charsets.ISO_8859_1))
+        if (req.method != "HEAD") output.write(bytes)
+        output.flush()
+        return keepAlive
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     // ---- intern: Zustand für die Offline-Seite ----
     private fun serveInternal(req: Req, output: OutputStream): Boolean {

@@ -8,6 +8,10 @@ on:
   push:
     branches:
       - romeserver
+    # (nur das Server-Plugin geändert → keine neue APK)
+    paths-ignore:
+      - 'server-plugin/**'
+      - '.github/workflows/romeserver-plugin.yaml'
   workflow_dispatch:
 
 concurrency:

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Romeserver</title>
+</head>
+<body>
+    <div id="RomeserverConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <div class="verticalSection">
+                    <div class="sectionTitleContainer flex align-items-center">
+                        <h2 class="sectionTitle">Romeserver</h2>
+                    </div>
+                    <p class="fieldDescription" style="margin-top:0">
+                        Liefert die Romeserver-Erweiterung als eigene Datei aus und bindet sie in jede Seite der Weboberfläche ein –
+                        auch auf der Anmeldeseite. Browser und App behalten sie im Zwischenspeicher, bis eine neue Fassung kommt.
+                    </p>
+                </div>
+
+                <div class="verticalSection" style="margin-top:1.5em">
+                    <h3 class="sectionTitle" style="font-size:1.1em">Installierte Fassung</h3>
+                    <div id="rsStatus" style="padding:1em 1.2em;border-radius:12px;background:rgba(255,255,255,.05);line-height:1.7">Lade …</div>
+                </div>
+
+                <div class="verticalSection" style="margin-top:1.5em">
+                    <h3 class="sectionTitle" style="font-size:1.1em">Neue Fassung einspielen</h3>
+                    <p class="fieldDescription">Datei <b>romeserver-extras.min.js</b> wählen – sie gilt sofort, ohne Neustart. Geöffnete Seiten laden sie beim nächsten Neuladen.</p>
+                    <input type="file" id="rsFile" accept=".js,application/javascript,text/javascript" style="display:none">
+                    <div style="display:flex;gap:.6em;flex-wrap:wrap;align-items:center;margin-top:.6em">
+                        <button is="emby-button" type="button" id="rsPick" class="raised button-submit emby-button"><span>Datei wählen und hochladen</span></button>
+                        <button is="emby-button" type="button" id="rsRemove" class="raised emby-button"><span>Entfernen</span></button>
+                    </div>
+                    <p id="rsMsg" class="fieldDescription" style="min-height:1.4em;margin-top:.8em"></p>
+                </div>
+
+                <div class="verticalSection" style="margin-top:1em">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="rsInject">
+                        <span>In die Weboberfläche einbinden</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Aus: die Datei liegt bereit, wird aber nicht geladen (z. B. zum Vergleichen).</div>
+                </div>
+
+                <div class="verticalSection" style="margin-top:1.5em">
+                    <h3 class="sectionTitle" style="font-size:1.1em">Umstieg vom JS Injector</h3>
+                    <p class="fieldDescription">
+                        Nach dem ersten Hochladen im JS Injector den Eintrag mit der Romeserver-Erweiterung löschen (andere Skripte dort
+                        bleiben). Solange beide da sind, gilt die zuerst geladene – das ist die vom Plugin; doppelt läuft nichts.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '5f368216-7ab5-4144-b0d2-06bac2327cf1';
+                var page = document.getElementById('RomeserverConfigPage');
+                var $ = function (id) { return page.querySelector('#' + id); };
+                function kb(n) { return n ? Math.round(n / 1024) + ' KB' : '–'; }
+                function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+                function show(i) {
+                    if (!i || !i.installed) {
+                        $('rsStatus').innerHTML = 'Noch keine Erweiterung hochgeladen – es wird nichts eingebunden.<br><span style="opacity:.7">Plugin ' + esc(i && i.plugin) + '</span>';
+                        return;
+                    }
+                    var at = '';
+                    try { at = new Date(i.uploaded).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) {}
+                    $('rsStatus').innerHTML = '<b style="font-size:1.15em">Romeserver ' + esc(i.version) + '</b> · Build ' + esc(i.build) +
+                        '<br>' + kb(i.size) + ' (übertragen ' + kb(i.gzipSize) + ') · hochgeladen ' + esc(at) +
+                        '<br><span style="opacity:.7">Fingerabdruck ' + esc(i.hash) + ' · Plugin ' + esc(i.plugin) + (i.inject ? '' : ' · <b>nicht eingebunden</b>') + '</span>';
+                }
+                function load() {
+                    fetch(ApiClient.getUrl('Romeserver/info'), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(show, function () { $('rsStatus').textContent = 'Zustand nicht abrufbar.'; });
+                    ApiClient.getPluginConfiguration(pluginId).then(function (c) { $('rsInject').checked = c.Inject !== false; });
+                }
+                function call(method, body) {
+                    return ApiClient.ajax({ type: method, url: ApiClient.getUrl('Romeserver/extras'), data: body, contentType: 'application/javascript', dataType: 'json' });
+                }
+                $('rsPick').addEventListener('click', function () { $('rsFile').value = ''; $('rsFile').click(); });
+                $('rsFile').addEventListener('change', function () {
+                    var f = this.files && this.files[0];
+                    if (!f) return;
+                    $('rsMsg').textContent = 'Lade hoch …';
+                    f.text().then(function (text) { return call('POST', text); }).then(function (i) {
+                        show(i);
+                        $('rsMsg').textContent = 'Fertig – Romeserver ' + i.version + ' ist eingespielt. Seiten neu laden, um sie zu sehen.';
+                    }, function (e) {
+                        var m = 'Hochladen gescheitert.';
+                        try { if (e && e.json) { e.json().then(function (j) { $('rsMsg').textContent = (j && j.error) || m; }); return; } } catch (x) {}
+                        $('rsMsg').textContent = m;
+                    });
+                });
+                $('rsRemove').addEventListener('click', function () {
+                    if (!confirm('Romeserver-Erweiterung entfernen? Danach wird sie nicht mehr eingebunden.')) return;
+                    call('DELETE').then(function (i) { show(i); $('rsMsg').textContent = 'Entfernt.'; }, function () { $('rsMsg').textContent = 'Entfernen gescheitert.'; });
+                });
+                $('rsInject').addEventListener('change', function () {
+                    var on = this.checked;
+                    ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                        c.Inject = on;
+                        return ApiClient.updatePluginConfiguration(pluginId, c);
+                    }).then(function () { $('rsMsg').textContent = on ? 'Wird eingebunden.' : 'Wird nicht mehr eingebunden.'; load(); });
+                });
+                page.addEventListener('pageshow', load);
+                load();
+            })();
+        </script>
+    </div>
+</body>
+</html>
