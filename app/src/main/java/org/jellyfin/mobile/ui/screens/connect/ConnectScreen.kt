@@ -52,7 +52,11 @@ import org.jellyfin.mobile.events.ActivityEvent
 import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.koin.compose.koinInject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import org.jellyfin.mobile.romeserver.net.RsConnection
 
 private const val STAY_MS = 2_500L
 
@@ -148,9 +152,14 @@ fun ConnectScreen(
                         showExternalConnectionError = showExternalConnectionError,
                         accent = accent,
                         onConnected = { hostname ->
-                            // Inhalt ruhig ausblenden, dann übernimmt die Webseite auf demselben Grund
-                            leave.animateTo(1f, tween(durationMillis = 260, easing = RsUi.EaseIn))
-                            mainViewModel.switchServer(hostname)
+                            // Wege (zu Hause / unterwegs) gleich einrichten – automatisch wechseln ist immer an –, währenddessen
+                            // den Inhalt ruhig ausblenden; dann übernimmt die Webseite auf demselben Grund
+                            val target = coroutineScope {
+                                val setup = async(Dispatchers.IO) { RsConnection.autoSetup(hostname) }
+                                leave.animateTo(1f, tween(durationMillis = 260, easing = RsUi.EaseIn))
+                                setup.await()
+                            }
+                            mainViewModel.switchServer(target)
                             // (normalerweise ist die Seite jetzt schon ersetzt; falls nicht, wieder zeigen)
                             delay(STAY_MS)
                             leave.animateTo(0f, tween(durationMillis = 220, easing = RsUi.EaseOut))

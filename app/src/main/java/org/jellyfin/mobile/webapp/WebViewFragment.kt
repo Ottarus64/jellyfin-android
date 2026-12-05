@@ -470,6 +470,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
     }
 
     private fun reloadAfterRendererGone(deadView: WebView) {
+        // Romeserver: das Bild vom Verlassen bleibt stehen, bis die Startanimation darunter läuft (kein Aufblitzen)
+        if (isAdded && isVisible) activity?.let { SplashHandoff.coverWithShot(it) }
         (deadView.parent as? ViewGroup)?.removeView(deadView)
         runCatching { deadView.destroy() }
         if (!isAdded) return

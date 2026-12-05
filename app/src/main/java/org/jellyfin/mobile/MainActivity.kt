@@ -141,6 +141,8 @@ class MainActivity : AppCompatActivity() {
         RsConnectionBanner(this, lifecycleScope)
         RsUpdater.init(this)
         RsConnection.switchServerHook = { hostname ->
+            // ruhiger Grund, bis das Startbild der Webseite unter der neuen Adresse steht (sonst: leer → Startbild springt)
+            SplashHandoff.cover(this)
             lifecycleScope.launch { mainViewModel.switchServer(hostname) }
         }
 
@@ -160,6 +162,12 @@ class MainActivity : AppCompatActivity() {
         chromecast.initializePlugin(this)
     }
 
+    override fun onPause() {
+        super.onPause()
+        // Romeserver: Bild vom Verlassen merken (falls Android die WebView im Hintergrund beendet → nahtlos weiter)
+        if (supportFragmentManager.findFragmentById(R.id.fragment_container) is WebViewFragment) SplashHandoff.captureOnLeave(this)
+    }
+
     override fun onResume() {
         super.onResume()
         // Romeserver: zurück aus „Unbekannte Apps installieren“ → Update geht weiter; Meldung „aktualisiert“ weg
@@ -171,6 +179,7 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         orientationListener.enable()
         RsConnection.onForeground()
+        SplashHandoff.onStart()
     }
 
     private fun handleServerState(state: ServerState) {

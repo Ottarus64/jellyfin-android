@@ -129,7 +129,8 @@ object RsConnection {
     }
 
     // ---- Einstellungen ----
-    val enabled: Boolean get() = initialized && prefs.getBoolean(KEY_ENABLED, false) && addresses().isNotEmpty()
+    // Automatisch wechseln ist immer an, sobald mindestens ein Weg eingetragen ist (kein Schalter mehr)
+    val enabled: Boolean get() = initialized && addresses().isNotEmpty()
     val localAddress: String? get() = prefs.getString(KEY_LOCAL, null)?.takeIf { it.isNotBlank() }
     val tailscaleAddress: String? get() = prefs.getString(KEY_TAILSCALE, null)?.takeIf { it.isNotBlank() }
 
@@ -195,6 +196,48 @@ object RsConnection {
         } else {
             _state.value = State.Off
         }
+    }
+
+    // ---- Neue Serveradresse: Wege selbst einrichten ----
+    // Auf der Seite „Mit Server verbinden“ wird eine Adresse eingegeben. Liegt sie im Heimnetz, ist sie der Weg „zu Hause“;
+    // sonst (Tailscale, eigene Internet-Adresse) der Weg „unterwegs“. Den Heimweg nennt der Server selbst
+    // (System/Info/Public → LocalAddress; Docker-interne 172er-Adressen zählen nicht). Danach läuft alles über den Vermittler
+    // der App – zu Hause direkt, unterwegs über den anderen Weg, ohne Einstellung.
+    private val LAN_HOST = Regex("^(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|169\\.254\\.)|\\.local$|^localhost$", RegexOption.IGNORE_CASE)
+    private val DOCKER_HOST = Regex("^172\\.(1[7-9]|2\\d|3[01])\\.")
+
+    fun isLanHost(host: String): Boolean = LAN_HOST.containsMatchIn(host)
+
+    /** Rückgabe: Adresse für die WebView – der Vermittler, sobald ein Weg steht, sonst [hostname] unverändert. Netz: nicht im Hauptthread. */
+    fun autoSetup(hostname: String): String {
+        if (!initialized || isProxy(hostname)) return hostname
+        val h = normalize(hostname) ?: return hostname
+        val url = h.toHttpUrlOrNull() ?: return hostname
+        var local: String? = null
+        var remote: String? = null
+        if (isLanHost(url.host)) local = h else remote = h
+        if (local == null) local = serverLocalAddress(h)
+        return try {
+            save(local, remote, true)
+            if (enabled) PROXY_URL else hostname
+        } catch (e: RuntimeException) {
+            Timber.e(e, "Romeserver: Wege einrichten")
+            hostname
+        }
+    }
+
+    private fun serverLocalAddress(base: String): String? = try {
+        val client = probeClient.newBuilder().callTimeout(TAILSCALE_TIMEOUT_MS, TimeUnit.MILLISECONDS).build()
+        val request = Request.Builder().url("$base/System/Info/Public").header("Accept", "application/json").build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val la = normalize(JSONObject(response.body?.string().orEmpty()).optString("LocalAddress"))
+            val host = la?.toHttpUrlOrNull()?.host
+            la?.takeIf { host != null && isLanHost(host) && !DOCKER_HOST.containsMatchIn(host) }
+        }
+    } catch (e: Exception) {
+        Timber.d("Romeserver: Heimadresse nicht ermittelt (%s)", e.javaClass.simpleName)
+        null
     }
 
     fun setEnabled(enable: Boolean) {

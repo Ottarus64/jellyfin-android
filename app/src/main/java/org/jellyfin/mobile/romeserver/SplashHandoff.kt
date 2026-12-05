@@ -1,12 +1,17 @@
 package org.jellyfin.mobile.romeserver
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.ImageView
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreenViewProvider
 import org.jellyfin.mobile.R
@@ -118,6 +123,91 @@ object SplashHandoff {
         }
     }
 
+    // ---- Bild vom Verlassen ----
+    // Android beendet im Hintergrund manchmal den Inhalt der WebView (Speicher knapp). Beim Zurückkommen zeigt Android
+    // zuerst sein Foto der Seite vom Verlassen, dann lud die Seite neu: kurz leer, dann die Startanimation – die alte Seite
+    // blitzte auf. Jetzt merkt sich die App beim Verlassen selbst dieses Bild (halbe Auflösung) und legt es nach dem Neustart
+    // der WebView genau so wieder hin; sobald die Startanimation darunter steht, blendet es weich in sie über.
+    private const val SHOT_FADE_MS = 320L
+    private const val SHOT_MAX_AGE_MS = 6 * 60 * 60_000L
+    private var lastShot: Bitmap? = null
+    private var lastShotAt = 0L
+    private var shotCover = false
+
+    /** Beim Verlassen (onPause, Webseite sichtbar): Bild des Fensters merken. */
+    fun captureOnLeave(activity: Activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || active) return
+        val window = activity.window
+        val decor = window.decorView
+        val w = decor.width / 2
+        val h = decor.height / 2
+        if (w <= 0 || h <= 0) return
+        val bmp = try {
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        } catch (e: OutOfMemoryError) {
+            return
+        }
+        try {
+            PixelCopy.request(
+                window,
+                bmp,
+                { result ->
+                    if (result == PixelCopy.SUCCESS) {
+                        lastShot = bmp
+                        lastShotAt = SystemClock.elapsedRealtime()
+                    }
+                },
+                main,
+            )
+        } catch (e: IllegalArgumentException) {
+            Timber.d(e, "Romeserver: Bild vom Verlassen nicht möglich")
+        }
+    }
+
+    /** WebView startet neu: das gemerkte Bild genau so wieder hinlegen (sonst ruhige Fläche). */
+    fun coverWithShot(activity: Activity) {
+        val shot = lastShot?.takeIf { SystemClock.elapsedRealtime() - lastShotAt < SHOT_MAX_AGE_MS }
+        if (shot == null || active || activity.isFinishing) {
+            cover(activity)
+            return
+        }
+        try {
+            val decor = activity.window.decorView as ViewGroup
+            val layer = FrameLayout(activity).apply {
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.theme_background))
+                isClickable = true
+                elevation = 1000f
+            }
+            layer.addView(
+                ImageView(activity).apply {
+                    setImageBitmap(shot)
+                    scaleType = ImageView.ScaleType.FIT_XY
+                },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+            decor.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            overlay = layer
+            active = true
+            shotCover = true
+            connectedAt = 0L
+            webGraceMs = COVER_WEB_GRACE_MS
+            main.postDelayed({ if (overlay === layer) release(fade = true) }, MAX_HOLD_MS)
+            main.postDelayed({ if (overlay === layer && connectedAt == 0L) release(fade = true) }, COVER_CONNECT_MS)
+        } catch (e: RuntimeException) {
+            Timber.e(e, "Shot cover failed")
+            cover(activity)
+        }
+    }
+
+    /** App wieder im Vordergrund: lag das Bild vom Verlassen schon im Hintergrund, zählen die Notbremsen ab jetzt. */
+    fun onStart() {
+        if (!active || !shotCover) return
+        val layer = overlay ?: return
+        main.removeCallbacksAndMessages(null)
+        main.postDelayed({ if (overlay === layer) release(fade = true) }, MAX_HOLD_MS)
+        main.postDelayed({ if (overlay === layer) release(fade = true) }, COVER_WEB_GRACE_MS)
+    }
+
     /** App geht in den Hintergrund. */
     fun onBackground() {
         backgroundAt = SystemClock.elapsedRealtime()
@@ -176,7 +266,8 @@ object SplashHandoff {
      */
     fun webShown(seamless: Boolean) = main.post {
         // (blendet die WebView beim Verbinden noch ein, sieht man das nicht: ihr Startbild beginnt auf demselben leeren Grund)
-        if (active) release(fade = !seamless)
+        // Liegt das Bild vom Verlassen darüber: weich in die Startanimation überblenden
+        if (active) release(fade = !seamless || shotCover)
     }
 
     /** Ebene weg – sofort oder weich. */
@@ -186,12 +277,14 @@ object SplashHandoff {
             return
         }
         val layer = overlay ?: return
+        val fadeMs = if (shotCover) SHOT_FADE_MS else FADE_OUT_MS
         overlay = null
         active = false
+        shotCover = false
         webGraceMs = WEB_GRACE_MS
         main.removeCallbacksAndMessages(null)
         if (fade) {
-            layer.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction { (layer.parent as? ViewGroup)?.removeView(layer) }.start()
+            layer.animate().alpha(0f).setDuration(fadeMs).withEndAction { (layer.parent as? ViewGroup)?.removeView(layer) }.start()
         } else {
             (layer.parent as? ViewGroup)?.removeView(layer)
         }

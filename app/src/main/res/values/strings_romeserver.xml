@@ -17,4 +17,13 @@
     <string name="rs_connect_found" translatable="false">Im Netzwerk gefunden</string>
     <string name="rs_connect_back" translatable="false">Zurück</string>
     <string name="rs_connect_downloads" translatable="false">Heruntergeladenes ansehen</string>
+    <!-- Menüs im Player -->
+    <string name="rs_menu_audio" translatable="false">Tonspur</string>
+    <string name="rs_menu_subtitles" translatable="false">Untertitel</string>
+    <string name="rs_menu_speed" translatable="false">Geschwindigkeit</string>
+    <string name="rs_menu_quality" translatable="false">Qualität</string>
+    <string name="rs_menu_decoder" translatable="false">Wiedergabe</string>
+    <string name="rs_menu_off" translatable="false">Aus</string>
+    <string name="rs_menu_normal" translatable="false">Normal</string>
+    <string name="rs_menu_auto" translatable="false">Automatisch</string>
 </resources>
