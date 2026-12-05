@@ -452,7 +452,7 @@ object RsProxy {
             if (!tmp.renameTo(target)) tmp.delete()
             dir.listFiles()?.forEach { f -> if (f.name.startsWith("extras-") && f.name != target.name) f.delete() }
         } catch (e: IOException) {
-            Timber.w(e, "Romeserver: Kopie der Erweiterung nicht gespeichert")
+            Timber.i("Romeserver: Kopie der Erweiterung nicht gespeichert (%s)", e.javaClass.simpleName)
         }
     }
 

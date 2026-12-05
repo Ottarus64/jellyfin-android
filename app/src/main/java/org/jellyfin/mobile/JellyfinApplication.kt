@@ -6,6 +6,7 @@ import org.jellyfin.mobile.app.apiModule
 import org.jellyfin.mobile.app.applicationModule
 import org.jellyfin.mobile.data.databaseModule
 import org.jellyfin.mobile.romeserver.net.RsConnection
+import org.jellyfin.mobile.romeserver.net.RsProxy
 import org.jellyfin.mobile.utils.JellyTree
 import org.jellyfin.mobile.utils.isWebViewSupported
 import org.koin.android.ext.koin.androidContext
@@ -29,6 +30,7 @@ class JellyfinApplication : Application() {
         }
 
         // Romeserver: Heimnetz/Tailscale-Wechsel (Vermittler startet, wenn eingerichtet)
+        RsProxy.storageDir = java.io.File(filesDir, "rs-extras") // Kopie der Romeserver-Erweiterung
         RsConnection.init(this)
 
         startKoin {
