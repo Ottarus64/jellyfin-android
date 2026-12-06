@@ -24,9 +24,19 @@ object RsDynColor {
 
     fun forItem(item: BaseItemDto?): Pair<Int, Int>? {
         val maps = item?.imageBlurHashes ?: return null
-        val hashes = listOf(ImageType.PRIMARY, ImageType.BACKDROP, ImageType.THUMB)
-            .flatMap { type -> maps[type]?.values.orEmpty().take(2) }
-            .distinct()
+        // Folgen: immer die Farbe der Serie (Serien-Poster und -Hintergrund), nicht die des Standbilds
+        val series = if (item.seriesId != null) {
+            listOfNotNull(
+                item.seriesPrimaryImageTag?.let { maps[ImageType.PRIMARY]?.get(it) },
+                item.parentBackdropImageTags?.firstOrNull()?.let { maps[ImageType.BACKDROP]?.get(it) },
+            )
+        } else {
+            emptyList()
+        }
+        val hashes = series.ifEmpty {
+            listOf(ImageType.PRIMARY, ImageType.BACKDROP, ImageType.THUMB)
+                .flatMap { type -> maps[type]?.values.orEmpty().take(2) }
+        }.distinct()
         if (hashes.isEmpty()) return null
         val key = hashes.joinToString("|")
         synchronized(cache) { if (cache.containsKey(key)) return cache[key] }
@@ -174,9 +184,7 @@ object RsDynColor {
         val gw = DoubleArray(cen.size)
         val gc = DoubleArray(cen.size)
         pts.forEachIndexed { i, q -> gw[asg[i]] += q.w; gc[asg[i]] += q.c * q.w }
-        var bestHue = 0.0
-        var bestC = 0.0
-        var bestS = -1.0
+        val groups = ArrayList<Grp>()
         for (j in cen.indices) {
             if (gw[j] <= 0) continue
             val c = gc[j] / gw[j]
@@ -184,14 +192,37 @@ object RsDynColor {
             if (h < 0) h += 360.0
             val skin = if (h > 30 && h < 85 && c < 0.12) 0.4 else 1.0
             val s = (gw[j] / tot).pow(0.65) * (c / 0.1).pow(1.4) * (1 - minOf(0.8, abs(cen[j][0] - 0.6) * 1.2)) * skin
-            if (s > bestS) { bestS = s; bestHue = h; bestC = c }
+            groups += Grp(h, c, cen[j][0], s)
         }
-        if (bestS < 0.05) return null
-        var h = bestHue
-        if (h > 95 && h < 128) h = if (h < 111) 90.0 else 138.0
-        val yel = maxOf(0.0, cos((h - 90) * PI / 180))
-        val l = 0.655 + 0.085 * yel
-        val c = (bestC * 1.3).coerceIn(0.11, 0.2)
-        return fromOklch(l, c, h) to fromOklch(l - 0.12, c, h)
+        groups.sortByDescending { it.s }
+        val best = groups.firstOrNull() ?: return null
+        if (best.s < 0.05) return null
+        val want = chooseHue(best, groups)
+        val e = CUR.minBy { hueDist(it[0], want) }
+        val c = e[2]
+        val fh = if (e.size > 4) e[4] else e[0]
+        return fromOklch(e[1], c, e[0]) to fromOklch(e[3], c, fh)
     }
+
+    // ---- Nur schöne Farben (wie die Webseite, romeserver-extras 0.18.51): zwölf abgestimmte Akzentfarben ----
+    private class Grp(val h: Double, val c: Double, val l: Double, val s: Double)
+
+    // Ton, Helligkeit, Chroma, Knopf-Helligkeit, (Knopf-Ton)
+    private val CUR = listOf(
+        doubleArrayOf(12.0, 0.66, 0.175, 0.56), doubleArrayOf(32.0, 0.70, 0.16, 0.58), doubleArrayOf(55.0, 0.75, 0.14, 0.62),
+        doubleArrayOf(82.0, 0.82, 0.135, 0.655, 70.0), doubleArrayOf(152.0, 0.76, 0.15, 0.60), doubleArrayOf(188.0, 0.77, 0.115, 0.60),
+        doubleArrayOf(225.0, 0.76, 0.12, 0.60), doubleArrayOf(255.0, 0.70, 0.15, 0.58), doubleArrayOf(280.0, 0.68, 0.15, 0.56),
+        doubleArrayOf(305.0, 0.68, 0.17, 0.56), doubleArrayOf(335.0, 0.70, 0.175, 0.58), doubleArrayOf(358.0, 0.74, 0.14, 0.60),
+    )
+
+    private fun ugly(g: Grp) = (g.h >= 88 && g.h < 130) || (g.h >= 25 && g.h < 88 && (g.c < 0.085 || g.l < 0.45))
+
+    private fun chooseHue(best: Grp, groups: List<Grp>): Double {
+        if (!ugly(best)) return best.h
+        groups.firstOrNull { it !== best && !ugly(it) && it.c >= 0.05 && it.s >= best.s * 0.45 }?.let { return it.h }
+        if (best.h >= 88 && best.h < 130) return if (best.h < 105) 82.0 else 152.0
+        return 188.0
+    }
+
+    private fun hueDist(a: Double, b: Double): Double { val d = abs(a - b) % 360; return if (d > 180) 360 - d else d }
 }

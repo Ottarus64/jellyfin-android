@@ -91,7 +91,8 @@ object RomeserverTheme {
     /** bekannt: Farbe (oder NO_MOOD); unbekannt: null */
     private fun webMoodFor(item: BaseItemDto?): Pair<Int, Int>? {
         item ?: return null
-        val keys = listOfNotNull(item.id, item.seriesId).map { it.toString().replace("-", "").lowercase() }
+        // (Serie zuerst: Folgen haben immer die Farbe ihrer Serie)
+        val keys = listOfNotNull(item.seriesId, item.id).map { it.toString().replace("-", "").lowercase() }
         synchronized(webMood) { for (k in keys) webMood[k]?.let { return it } }
         return null
     }
