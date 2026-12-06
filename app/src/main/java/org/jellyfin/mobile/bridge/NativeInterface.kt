@@ -91,6 +91,12 @@ class NativeInterface(private val context: Context) : KoinComponent {
         RomeserverTheme.update(accent, fill)
     }
 
+    /** Romeserver: Farbstimmung eines Titels (wie auf der Detailseite) für den Player – ids durch Komma, Farben #RRGGBB */
+    @JavascriptInterface
+    fun romeserverMoodColor(ids: String?, accent: String?, fill: String?) {
+        RomeserverTheme.moodFromWeb(ids, accent, fill)
+    }
+
     /** Romeserver: Ton des App-Startbilds (#RRGGBB) – das Startbild der Webseite liegt auf demselben Grund */
     @JavascriptInterface
     fun romeserverSplashBg(): String = SplashHandoff.SPLASH_BG
@@ -168,6 +174,12 @@ class NativeInterface(private val context: Context) : KoinComponent {
     @JavascriptInterface
     fun romeserverUpdateCancel() {
         RsUpdater.cancel()
+    }
+
+    /** Romeserver: beim Verlassen – darf nach einer langen Pause das Startbild kommen? (nicht mitten in einem Dialog o. Ä.) */
+    @JavascriptInterface
+    fun romeserverIdleOk(ok: Boolean) {
+        SplashHandoff.idleOk = ok
     }
 
     /** Romeserver: nach dem Zurückkommen – Startbild der Webseite steht (booted) oder kommt keines */

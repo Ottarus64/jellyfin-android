@@ -14,8 +14,8 @@ import org.jellyfin.sdk.model.api.MediaSegmentDto
 /**
  * „Überspringen“-Knopf für Intro, Rückblick, Abspann.
  *
- * Romeserver: Der Knopf erscheint zu Beginn des Abschnitts und läuft sichtbar ab – die helle Fläche im Knopf schrumpft
- * in ein paar Sekunden von links nach rechts (darunter dunkles Glas), dann blendet er sich aus (wie bei Streaming-Apps). Sind die Steuerelemente
+ * Romeserver: Der Knopf erscheint zu Beginn des Abschnitts als dunkles Glas und füllt sich in ein paar Sekunden von links
+ * nach rechts mit Farbe – ist er voll, blendet er sich aus (wie bei Streaming-Apps). Sind die Steuerelemente
  * sichtbar (einmal antippen), ist er wieder da – dann ruhig, ohne Ablaufen, über der Zeitleiste. Ohne Steuerelemente
  * sitzt er tiefer, näher am Bildrand (dort ist dann nichts anderes).
  */
@@ -118,8 +118,8 @@ class SkipMediaSegmentButton(private val skipMediaSegmentButton: Button, callbac
     private fun startCountdown() {
         countdown?.cancel()
         val clip = progressLayer() ?: return
-        clip.level = FULL
-        countdown = ValueAnimator.ofInt(FULL, 0).apply {
+        clip.level = 0
+        countdown = ValueAnimator.ofInt(0, FULL).apply {
             duration = AUTO_HIDE_MS
             interpolator = LinearInterpolator()
             addUpdateListener { clip.level = it.animatedValue as Int }

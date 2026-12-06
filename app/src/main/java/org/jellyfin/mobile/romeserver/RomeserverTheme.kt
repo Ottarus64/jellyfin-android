@@ -75,11 +75,36 @@ object RomeserverTheme {
     /** gefüllte Variante im Player (Überspringen) */
     fun playerFill(): Int = curFill ?: fill
 
-    /** Farben für einen Titel auflösen (Dynamisch: aus seinen Bildern, sonst wie eingestellt) */
+    /** Farbstimmung der Webseite je Titel (dieselbe Farbe wie auf der Detailseite) – Schlüssel: Id ohne Striche, klein */
+    private val webMood = object : LinkedHashMap<String, Pair<Int, Int>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Int, Int>>?) = size > 300
+    }
+    private val NO_MOOD = 0 to 0 // Titel ist farblos → Theme-Farbe
+
+    /** Von der Webseite: ids (durch Komma), Akzent und gefüllte Variante (#RRGGBB; leer = farblos) */
+    fun moodFromWeb(ids: String?, accentHex: String?, fillHex: String?) {
+        val a = parse(accentHex)
+        val v = a?.let { it to (parse(fillHex) ?: it) } ?: NO_MOOD
+        synchronized(webMood) { ids.orEmpty().split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.forEach { webMood[it] = v } }
+    }
+
+    /** bekannt: Farbe (oder NO_MOOD); unbekannt: null */
+    private fun webMoodFor(item: BaseItemDto?): Pair<Int, Int>? {
+        item ?: return null
+        val keys = listOfNotNull(item.id, item.seriesId).map { it.toString().replace("-", "").lowercase() }
+        synchronized(webMood) { for (k in keys) webMood[k]?.let { return it } }
+        return null
+    }
+
+    /** Farben für einen Titel auflösen (Dynamisch: Farbe der Webseite, sonst aus seinen Bildern; sonst wie eingestellt) */
     fun resolvePlayer(item: BaseItemDto?) {
         val c = when (playerMode) {
             "fix" -> playerFixed
-            "dyn" -> RsDynColor.forItem(item)
+            "dyn" -> when (val known = webMoodFor(item)) {
+                null -> RsDynColor.forItem(item)
+                NO_MOOD -> null
+                else -> known
+            }
             else -> null
         }
         curAccent = c?.first
@@ -119,14 +144,14 @@ object RomeserverTheme {
     }
 
     /**
-     * „Überspringen“: Pille in der gefüllten Farbe, die beim Ablaufen von links nach rechts zurückweicht – darunter kommt
-     * ein neutrales, dunkles Glas zum Vorschein (keine zweite Farbe, kein anderer Ton derselben Farbe)
+     * „Überspringen“: neutrales dunkles Glas, das sich beim Ablaufen von links nach rechts mit der Farbe füllt
+     * (keine zweite Farbe, kein anderer Ton derselben Farbe)
      */
     private fun skipBackground(res: android.content.res.Resources, fillColor: Int): RippleDrawable {
         val r = res.dip(PILL_RADIUS_DP).toFloat()
         val base = GradientDrawable().apply { cornerRadius = r; setColor(SKIP_GLASS) }
         val top = GradientDrawable().apply { cornerRadius = r; setColor(fillColor) }
-        val clip = android.graphics.drawable.ClipDrawable(top, android.view.Gravity.END, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 10000 }
+        val clip = android.graphics.drawable.ClipDrawable(top, android.view.Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 10000 }
         val layers = android.graphics.drawable.LayerDrawable(arrayOf(base, clip)).apply { setId(1, org.jellyfin.mobile.R.id.rs_skip_progress) }
         return RippleDrawable(ColorStateList.valueOf(RIPPLE), layers, null)
     }

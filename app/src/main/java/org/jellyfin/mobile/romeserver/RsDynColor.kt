@@ -19,7 +19,6 @@ object RsDynColor {
     private const val B83 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~"
     private const val W = 12
     private const val H = 7
-    private const val BINS = 24
 
     private val cache = HashMap<String, Pair<Int, Int>?>()
 
@@ -90,42 +89,109 @@ object RsDynColor {
         return out
     }
 
-    /** Farbfamilie mit dem meisten (farbigen) Anteil → Akzent und gefüllte Variante */
-    @Suppress("MagicNumber", "ReturnCount")
+    // ---- Farberkennung v2 (wie die Webseite, romeserver-extras 0.18.49): OKLab, Gruppen (k-means), Bewertung nach Fläche und Farbigkeit ----
+
+    private class Pt(val l: Double, val a: Double, val b: Double, val c: Double, val w: Double)
+
+    private fun lab(color: Int): DoubleArray {
+        val r = lin(Color.red(color)); val g = lin(Color.green(color)); val bl = lin(Color.blue(color))
+        val l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bl)
+        val m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bl)
+        val s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bl)
+        return doubleArrayOf(
+            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        )
+    }
+
+    /** OKLCH → sRGB, Chroma so weit zurückgenommen, bis die Farbe darstellbar ist */
+    private fun fromOklch(lightness: Double, chroma: Double, hue: Double): Int {
+        var c = chroma
+        repeat(24) {
+            val a = c * cos(hue * PI / 180); val b = c * kotlin.math.sin(hue * PI / 180)
+            val l = (lightness + 0.3963377774 * a + 0.2158037573 * b).pow(3)
+            val m = (lightness - 0.1055613458 * a - 0.0638541728 * b).pow(3)
+            val s = (lightness - 0.0894841775 * a - 1.2914855480 * b).pow(3)
+            val r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+            val g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+            val bb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+            val ok = r in -0.001..1.001 && g in -0.001..1.001 && bb in -0.001..1.001
+            if (ok || c < 0.005) return Color.rgb(srgb(r), srgb(g), srgb(bb))
+            c *= 0.9
+        }
+        return Color.GRAY
+    }
+
+    private fun dist(q: Pt, c: DoubleArray): Double {
+        val dl = (q.l - c[0]) * 0.55; val da = q.a - c[1]; val db = q.b - c[2]
+        return dl * dl + da * da + db * db
+    }
+
+    @Suppress("MagicNumber", "ReturnCount", "CyclomaticComplexMethod", "LongMethod")
     private fun pick(pixels: List<Int>): Pair<Int, Int>? {
         if (pixels.isEmpty()) return null
-        val w = DoubleArray(BINS)
-        val sx = DoubleArray(BINS)
-        val sy = DoubleArray(BINS)
-        val hsv = FloatArray(3)
+        val pts = ArrayList<Pt>()
+        var tot = 0.0
         for (p in pixels) {
-            Color.colorToHSV(p, hsv)
-            val s = hsv[1].toDouble()
-            val v = hsv[2].toDouble()
-            if (v < 0.18 || s < 0.16) continue
-            // Hauttöne/Braun (warm, wenig gesättigt) zählen weniger – sie stecken in fast jedem Poster
-            val skin = hsv[0] in 10f..40f && s < 0.55
-            val weight = s * (0.4 + v) * (if (skin) 0.45 else 1.0)
-            val bin = ((hsv[0] / 360f) * BINS).toInt().coerceIn(0, BINS - 1)
-            w[bin] += weight
-            val rad = hsv[0] / 180.0 * PI
-            sx[bin] += cos(rad) * weight
-            sy[bin] += kotlin.math.sin(rad) * weight
+            val o = lab(p)
+            val c = kotlin.math.hypot(o[1], o[2])
+            if (o[0] < 0.14 || o[0] > 0.97 || c < 0.028) continue
+            val w = minOf(1.0, (c - 0.028) / 0.09) * (1 - minOf(0.7, abs(o[0] - 0.62) * 1.1))
+            if (w <= 0) continue
+            pts += Pt(o[0], o[1], o[2], c, w)
+            tot += w
         }
-        // Nachbarfächer zusammen betrachten (eine Farbe liegt oft auf der Grenze)
-        var best = -1
-        var bestW = 0.0
-        for (i in 0 until BINS) {
-            val sum = w[i] + 0.5 * (w[(i + 1) % BINS] + w[(i + BINS - 1) % BINS])
-            if (sum > bestW) { bestW = sum; best = i }
+        if (pts.isEmpty() || tot / pixels.size < 0.018) return null
+        val k = minOf(5, pts.size)
+        val cen = ArrayList<DoubleArray>()
+        val top = pts.maxBy { it.w * it.c }
+        cen += doubleArrayOf(top.l, top.a, top.b)
+        while (cen.size < k) {
+            var far: Pt? = null
+            var fd = 0.0
+            for (q in pts) {
+                val d = cen.minOf { dist(q, it) } * q.w
+                if (d > fd) { fd = d; far = q }
+            }
+            val f = far ?: break
+            cen += doubleArrayOf(f.l, f.a, f.b)
         }
-        val total = w.sum()
-        if (best < 0 || total <= 0.0 || bestW < 0.6) return null
-        var hue = Math.toDegrees(kotlin.math.atan2(sy[best], sx[best]))
-        if (hue < 0) hue += 360.0
-        if (abs(hue) > 360) hue = (best + 0.5) * 360.0 / BINS
-        val accent = Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.52f, 0.86f))
-        val fill = Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.62f, 0.68f))
-        return accent to fill
+        val asg = IntArray(pts.size) { -1 }
+        for (iter in 0 until 10) {
+            var moved = false
+            pts.forEachIndexed { i, q ->
+                var bi = 0
+                var bd = Double.MAX_VALUE
+                cen.forEachIndexed { j, c -> val d = dist(q, c); if (d < bd) { bd = d; bi = j } }
+                if (asg[i] != bi) { asg[i] = bi; moved = true }
+            }
+            if (!moved && iter > 0) break
+            val acc = Array(cen.size) { DoubleArray(4) }
+            pts.forEachIndexed { i, q -> val s = acc[asg[i]]; s[0] += q.l * q.w; s[1] += q.a * q.w; s[2] += q.b * q.w; s[3] += q.w }
+            for (j in cen.indices) if (acc[j][3] > 0) cen[j] = doubleArrayOf(acc[j][0] / acc[j][3], acc[j][1] / acc[j][3], acc[j][2] / acc[j][3])
+        }
+        val gw = DoubleArray(cen.size)
+        val gc = DoubleArray(cen.size)
+        pts.forEachIndexed { i, q -> gw[asg[i]] += q.w; gc[asg[i]] += q.c * q.w }
+        var bestHue = 0.0
+        var bestC = 0.0
+        var bestS = -1.0
+        for (j in cen.indices) {
+            if (gw[j] <= 0) continue
+            val c = gc[j] / gw[j]
+            var h = Math.toDegrees(kotlin.math.atan2(cen[j][2], cen[j][1]))
+            if (h < 0) h += 360.0
+            val skin = if (h > 30 && h < 85 && c < 0.12) 0.4 else 1.0
+            val s = (gw[j] / tot).pow(0.65) * (c / 0.1).pow(1.4) * (1 - minOf(0.8, abs(cen[j][0] - 0.6) * 1.2)) * skin
+            if (s > bestS) { bestS = s; bestHue = h; bestC = c }
+        }
+        if (bestS < 0.05) return null
+        var h = bestHue
+        if (h > 95 && h < 128) h = if (h < 111) 90.0 else 138.0
+        val yel = maxOf(0.0, cos((h - 90) * PI / 180))
+        val l = 0.655 + 0.085 * yel
+        val c = (bestC * 1.3).coerceIn(0.11, 0.2)
+        return fromOklch(l, c, h) to fromOklch(l - 0.12, c, h)
     }
 }

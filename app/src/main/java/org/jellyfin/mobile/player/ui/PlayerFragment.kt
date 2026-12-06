@@ -19,6 +19,7 @@ import androidx.annotation.RequiresApi
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.setPadding
 import androidx.core.view.updatePadding
@@ -114,7 +115,10 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             val isPlaying = viewModel.playerOrNull?.isPlaying == true
             requireActivity().window.keepScreenOn = isPlaying
             // Romeserver: kein Ladekreis im Intro und beim Übergang vom Intro zum Video (das letzte Bild bleibt stehen)
-            if (playerState == Player.STATE_READY) introHandover = false
+            if (playerState == Player.STATE_READY && introHandover) {
+                introHandover = false
+                finishIntroHandover()
+            }
             loadingIndicator.isVisible = playerState == Player.STATE_BUFFERING && !introPlaying && !introHandover
         }
         viewModel.decoderType.observe(this) { type ->
@@ -233,7 +237,6 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
                 playerMenus?.onControllerVisibilityChanged(visibility == View.VISIBLE)
-                onControllerShown(visibility == View.VISIBLE)
             },
         )
 
@@ -337,44 +340,35 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     private fun setIntroMode(intro: Boolean) {
         if (_playerBinding == null || intro == introPlaying) return
         introPlaying = intro
-        // in der Leiste unter dem Titel (sichtbar, wenn man die Steuerung öffnet)
-        toolbar.setSubtitleTextColor(INTRO_SUBTITLE_COLOR)
-        toolbar.subtitle = if (intro) getString(R.string.romeserver_intro_playing) else null
+        // Steuerung im Intro: oben der Titel (siehe Beobachter), unten statt Zeitleiste und Zeiten der Hinweis
+        val controls = playerControlsBinding
+        listOf(controls.seekBarContainer, controls.exoPosition, controls.exoDuration).forEach { it.isInvisible = intro }
+        controls.introControlsLabel.isVisible = intro
         if (intro) {
-            // zu Beginn kurz unten der Hinweis (Film wie Folge)
+            // startet ganz normal: Steuerung zu, und sie geht von selbst auch nicht auf (erst wenn man tippt)
+            playerView.controllerAutoShow = false
             playerView.hideController()
-            showIntroHint(true)
         } else {
-            showIntroHint(false)
+            // Übergang zum eigentlichen Video: Steuerung bleibt, wie sie am Ende des Intros war (auf oder zu)
             introHandover = true
+            handoverControllerVisible = playerView.isControllerFullyVisible
             loadingIndicator.isVisible = false
-        }
-    }
-
-    private val hideIntroHintAction = Runnable { showIntroHint(false) }
-
-    private fun showIntroHint(show: Boolean) {
-        val binding = _playerBinding ?: return
-        val views = listOf(binding.introLabel, binding.introScrim)
-        binding.root.removeCallbacks(hideIntroHintAction)
-        views.forEach { view ->
-            view.animate().cancel()
-            if (show) {
-                if (!view.isVisible) {
-                    view.alpha = 0f
-                    view.isVisible = true
+            // (Notbremse, falls kein neues „bereit“ mehr kommt)
+            playerView.postDelayed({
+                if (_playerBinding != null && introHandover) {
+                    introHandover = false
+                    finishIntroHandover()
                 }
-                view.animate().alpha(1f).setStartDelay(INTRO_HINT_DELAY_MS).setDuration(INTRO_HINT_FADE_MS).start()
-            } else if (view.isVisible) {
-                view.animate().alpha(0f).setStartDelay(0).setDuration(INTRO_HINT_FADE_MS).withEndAction { view.isVisible = false }.start()
-            }
+            }, INTRO_HANDOVER_MAX_MS)
         }
-        if (show) binding.root.postDelayed(hideIntroHintAction, INTRO_HINT_SHOW_MS)
     }
 
-    /** Steuerung erscheint → Hinweis unten weg (er stünde sonst auf der Zeitleiste; oben steht es dann in der Leiste) */
-    fun onControllerShown(visible: Boolean) {
-        if (visible) showIntroHint(false)
+    private var handoverControllerVisible = false
+
+    /** erstes fertiges Bild nach dem Intro: Zustand der Steuerung wie am Ende des Intros, dann wieder wie immer */
+    private fun finishIntroHandover() {
+        if (handoverControllerVisible) playerView.showController() else playerView.hideController()
+        playerView.controllerAutoShow = true
     }
 
     /** Romeserver: Player-Farbe für diesen Titel (Automatisch, Dynamisch oder fest) */
@@ -582,10 +576,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     }
 
     private companion object {
-        const val INTRO_HINT_FADE_MS = 260L
-        const val INTRO_HINT_DELAY_MS = 300L
-        const val INTRO_HINT_SHOW_MS = 4500L
-        const val INTRO_SUBTITLE_COLOR = 0xB3FFFFFF.toInt()
+        const val INTRO_HANDOVER_MAX_MS = 5_000L
     }
 
 }

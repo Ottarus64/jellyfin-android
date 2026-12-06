@@ -155,6 +155,26 @@
         app:layout_constraintTop_toTopOf="@id/seek_bar_container"
         tools:text="0:49:04" />
 
+    <!-- Romeserver: während eines Intros statt Zeitleiste und Zeiten nur dieser Hinweis -->
+    <androidx.appcompat.widget.AppCompatTextView
+        android:id="@+id/intro_controls_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/exo_player_controls_display_padding"
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="0.01"
+        android:shadowColor="#99000000"
+        android:shadowDy="1"
+        android:shadowRadius="6"
+        android:text="@string/romeserver_intro_playing"
+        android:textColor="#D9FFFFFF"
+        android:textSize="15sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/seek_bar_container"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/seek_bar_container"
+        tools:visibility="visible" />
+
     <androidx.constraintlayout.widget.Barrier
         android:id="@+id/controls_barrier"
         android:layout_width="wrap_content"

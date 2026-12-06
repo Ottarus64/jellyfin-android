@@ -180,6 +180,8 @@ class MainActivity : AppCompatActivity() {
         orientationListener.enable()
         RsConnection.onForeground()
         SplashHandoff.onStart()
+        // Romeserver: nach langer Pause liegt der Startbild-Grund schon, bevor Android das erste Bild zeigt
+        SplashHandoff.onForeground(this, webVisible())
     }
 
     private fun handleServerState(state: ServerState) {
@@ -237,8 +239,10 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         orientationListener.disable()
-        SplashHandoff.onBackground()
+        SplashHandoff.onBackground(this, webVisible())
     }
+
+    private fun webVisible() = supportFragmentManager.findFragmentById(R.id.fragment_container) is WebViewFragment
 
     override fun onDestroy() {
         unbindService(serviceConnection)

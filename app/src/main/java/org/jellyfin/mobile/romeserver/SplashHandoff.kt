@@ -48,13 +48,60 @@ object SplashHandoff {
     private var webRef: WeakReference<WebView>? = null
 
     // ---- Zurück nach längerer Pause ----
-    // Die Webseite zeigt dann ihr Startbild erneut und baut die Startseite von vorn auf (romeserver-extras, idleLimit: Handy
-    // 5 min). Android zeigt beim Zurückkommen aber sofort das letzte Bild der WebView – die alte Seite blitzte auf, bevor das
-    // Startbild der Webseite kam. Jetzt: schon vor dem ersten Bild eine ruhige Fläche (wie beim Start), die Webseite meldet
-    // sich mit [resumeDone], sobald ihr Startbild steht – oder dass keines kommt.
-    private const val IDLE_MS = 5 * 60_000L
-    private const val RESUME_HOLD_MS = 2_500L // Notbremse, falls die Webseite sich nicht meldet (ältere Skripte)
+    // Nach einer Pause (Handy: 3 min – romeserver-extras, idleLimit) zeigt die Webseite beim Zurückkommen wieder ihr
+    // Startbild und setzt die Startseite dahinter zurück. Früher sah man beim Zurückkommen zuerst noch die alte Seite
+    // aufblitzen. Jetzt liegt der ruhige Grund schon im Hintergrund über der App, sobald die Pause lang genug ist (ab
+    // Android 13 zeigt dann auch das System beim Zurückwechseln kein Foto der alten Seite mehr); kam der Zeitgeber nicht
+    // dran (App eingefroren), legt [onForeground] ihn noch vor dem ersten Bild. Die Webseite meldet sich mit [resumeDone],
+    // sobald ihr Startbild darauf steht (dann ohne Übergang weg).
+    private const val IDLE_MS = 3 * 60_000L + 5_000L // (ein paar Sekunden nach der Webseite – sie entscheidet)
+    private const val RESUME_HOLD_MS = 3_000L // Notbremse, falls die Webseite sich nicht meldet (ältere Skripte)
     private var backgroundAt = 0L
+    private var idleTarget: WeakReference<Activity>? = null
+    private val idleHandler = Handler(Looper.getMainLooper())
+    private var resumeCover = false
+
+    /** Darf die Webseite nach der Pause ihr Startbild zeigen? (Sie meldet es beim Verlassen; ältere Skripte: ja) */
+    @Volatile var idleOk = true
+
+    private val idleRun = Runnable {
+        val activity = idleTarget?.get() ?: return@Runnable
+        placeResumeCover(activity)
+    }
+
+    private fun placeResumeCover(activity: Activity) {
+        if (active || !idleOk || activity.isFinishing || RsBridge.offlinePageVisible) return
+        try {
+            val decor = activity.window.decorView as ViewGroup
+            val layer = View(activity).apply {
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.rs_splash_bg))
+                isClickable = true
+                elevation = 1000f
+            }
+            decor.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            overlay = layer
+            active = true
+            resumeCover = true
+            connectedAt = SystemClock.uptimeMillis()
+            previewShots(activity, enabled = false)
+        } catch (e: RuntimeException) {
+            Timber.e(e, "Resume cover failed")
+        }
+    }
+
+    /** Foto der App für „Zuletzt verwendet“ / das Zurückwechseln: während der Grund liegt, keins von der alten Seite */
+    private fun previewShots(activity: Activity, enabled: Boolean) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity.setRecentsScreenshotEnabled(enabled)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                @Suppress("DEPRECATION")
+                activity.setDisablePreviewScreenshots(!enabled)
+            }
+        } catch (e: RuntimeException) {
+            Timber.d(e, "Romeserver: Vorschaubild nicht umschaltbar")
+        }
+    }
 
     /** Android-Startbild geht – gleiche Fläche übernimmt. */
     fun takeOver(activity: Activity, provider: SplashScreenViewProvider) {
@@ -208,37 +255,33 @@ object SplashHandoff {
         main.postDelayed({ if (overlay === layer) release(fade = true) }, COVER_WEB_GRACE_MS)
     }
 
-    /** App geht in den Hintergrund. */
-    fun onBackground() {
+    /** App geht in den Hintergrund (webVisible: die Webseite ist zu sehen, nicht Player/Verbinden). */
+    fun onBackground(activity: Activity, webVisible: Boolean) {
         backgroundAt = SystemClock.elapsedRealtime()
+        idleHandler.removeCallbacks(idleRun)
+        idleTarget = null
+        if (!webVisible) return
+        idleTarget = WeakReference(activity)
+        idleHandler.postDelayed(idleRun, IDLE_MS)
     }
 
-    /** App kommt zurück: nach langer Pause die Fläche legen, bevor Android das alte Bild der Seite zeigt. */
+    /** App kommt zurück (onStart, vor dem ersten Bild): nach langer Pause liegt der Grund – oder kommt jetzt noch. */
     fun onForeground(activity: Activity, webVisible: Boolean) {
         val away = if (backgroundAt == 0L) 0L else SystemClock.elapsedRealtime() - backgroundAt
         backgroundAt = 0L
-        // (auf der Offline-Seite gibt es kein Startbild der Webseite – die bleibt einfach stehen)
-        if (!webVisible || away < IDLE_MS || active || RsBridge.offlinePageVisible) return
-        try {
-            val decor = activity.window.decorView as ViewGroup
-            val layer = View(activity).apply {
-                setBackgroundColor(ContextCompat.getColor(activity, R.color.rs_splash_bg))
-                isClickable = true
-                elevation = 1000f
-            }
-            decor.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            overlay = layer
-            active = true
-            connectedAt = SystemClock.uptimeMillis()
-            main.postDelayed({ if (overlay === layer) release(fade = true) }, RESUME_HOLD_MS)
-        } catch (e: RuntimeException) {
-            Timber.e(e, "Resume cover failed")
-        }
+        idleHandler.removeCallbacks(idleRun)
+        idleTarget = null
+        if (!resumeCover && webVisible && away >= IDLE_MS) placeResumeCover(activity)
+        if (!resumeCover) return
+        val layer = overlay
+        main.removeCallbacksAndMessages(null)
+        main.postDelayed({ if (overlay === layer) release(fade = true) }, RESUME_HOLD_MS)
     }
 
     /** Webseite nach dem Zurückkommen: ihr Startbild steht (booted) → Fläche sofort weg; kein Startbild → weich weg. */
     fun resumeDone(booted: Boolean) = main.post {
-        if (active) release(fade = !booted)
+        // (meldet sich die Webseite noch aus dem Hintergrund, bleibt der Grund liegen)
+        if (active && (resumeCover || booted)) release(fade = !booted)
     }
 
     /** WebView merken (für spätere Erweiterungen; die Übergabe braucht keine Lage mehr). */
@@ -284,6 +327,10 @@ object SplashHandoff {
         overlay = null
         active = false
         shotCover = false
+        if (resumeCover) {
+            resumeCover = false
+            (layer.context as? Activity)?.let { previewShots(it, enabled = true) }
+        }
         webGraceMs = WEB_GRACE_MS
         main.removeCallbacksAndMessages(null)
         if (fade) {
