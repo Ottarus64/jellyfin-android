@@ -91,6 +91,10 @@ class NativeInterface(private val context: Context) : KoinComponent {
         RomeserverTheme.update(accent, fill)
     }
 
+    /** Romeserver: Ton des App-Startbilds (#RRGGBB) – das Startbild der Webseite liegt auf demselben Grund */
+    @JavascriptInterface
+    fun romeserverSplashBg(): String = SplashHandoff.SPLASH_BG
+
     /** Romeserver: Farbe nur für den Player – mode = auto | dyn | fix (fix: mit Farben #RRGGBB) */
     @JavascriptInterface
     fun romeserverPlayerColor(mode: String?, accent: String?, fill: String?) {

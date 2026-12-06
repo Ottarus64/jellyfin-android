@@ -25,4 +25,5 @@
     <string name="rs_menu_off" translatable="false">Aus</string>
     <string name="rs_menu_normal" translatable="false">Normal</string>
     <string name="rs_menu_auto" translatable="false">Automatisch</string>
+    <string name="romeserver_intro_playing" translatable="false">Intro wird abgespielt…</string>
 </resources>

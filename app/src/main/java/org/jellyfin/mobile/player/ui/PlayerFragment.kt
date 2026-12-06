@@ -233,6 +233,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
                 playerMenus?.onControllerVisibilityChanged(visibility == View.VISIBLE)
+                onControllerShown(visibility == View.VISIBLE)
             },
         )
 
@@ -336,10 +337,44 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     private fun setIntroMode(intro: Boolean) {
         if (_playerBinding == null || intro == introPlaying) return
         introPlaying = intro
-        if (!intro) {
+        // in der Leiste unter dem Titel (sichtbar, wenn man die Steuerung öffnet)
+        toolbar.setSubtitleTextColor(INTRO_SUBTITLE_COLOR)
+        toolbar.subtitle = if (intro) getString(R.string.romeserver_intro_playing) else null
+        if (intro) {
+            // zu Beginn kurz unten der Hinweis (Film wie Folge)
+            playerView.hideController()
+            showIntroHint(true)
+        } else {
+            showIntroHint(false)
             introHandover = true
             loadingIndicator.isVisible = false
         }
+    }
+
+    private val hideIntroHintAction = Runnable { showIntroHint(false) }
+
+    private fun showIntroHint(show: Boolean) {
+        val binding = _playerBinding ?: return
+        val views = listOf(binding.introLabel, binding.introScrim)
+        binding.root.removeCallbacks(hideIntroHintAction)
+        views.forEach { view ->
+            view.animate().cancel()
+            if (show) {
+                if (!view.isVisible) {
+                    view.alpha = 0f
+                    view.isVisible = true
+                }
+                view.animate().alpha(1f).setStartDelay(INTRO_HINT_DELAY_MS).setDuration(INTRO_HINT_FADE_MS).start()
+            } else if (view.isVisible) {
+                view.animate().alpha(0f).setStartDelay(0).setDuration(INTRO_HINT_FADE_MS).withEndAction { view.isVisible = false }.start()
+            }
+        }
+        if (show) binding.root.postDelayed(hideIntroHintAction, INTRO_HINT_SHOW_MS)
+    }
+
+    /** Steuerung erscheint → Hinweis unten weg (er stünde sonst auf der Zeitleiste; oben steht es dann in der Leiste) */
+    fun onControllerShown(visible: Boolean) {
+        if (visible) showIntroHint(false)
     }
 
     /** Romeserver: Player-Farbe für diesen Titel (Automatisch, Dynamisch oder fest) */
@@ -544,6 +579,13 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
     fun setPlayerMenuHelper(menuHelper: PlayerMenuHelper) {
         viewModel.setPlayerMenuHelper(menuHelper)
+    }
+
+    private companion object {
+        const val INTRO_HINT_FADE_MS = 260L
+        const val INTRO_HINT_DELAY_MS = 300L
+        const val INTRO_HINT_SHOW_MS = 4500L
+        const val INTRO_SUBTITLE_COLOR = 0xB3FFFFFF.toInt()
     }
 
 }

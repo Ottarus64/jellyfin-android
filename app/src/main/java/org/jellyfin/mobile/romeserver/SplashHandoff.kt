@@ -61,7 +61,7 @@ object SplashHandoff {
         try {
             val decor = activity.window.decorView as ViewGroup
             val layer = View(activity).apply {
-                setBackgroundColor(ContextCompat.getColor(activity, R.color.theme_background))
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.rs_splash_bg))
                 isClickable = true // nichts antippen, was man nicht sieht
                 elevation = 1000f
             }
@@ -96,7 +96,7 @@ object SplashHandoff {
         try {
             val decor = activity.window.decorView as ViewGroup
             val layer = View(activity).apply {
-                setBackgroundColor(ContextCompat.getColor(activity, R.color.theme_background))
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.rs_splash_bg))
                 isClickable = true
                 elevation = 1000f
             }
@@ -174,7 +174,7 @@ object SplashHandoff {
         try {
             val decor = activity.window.decorView as ViewGroup
             val layer = FrameLayout(activity).apply {
-                setBackgroundColor(ContextCompat.getColor(activity, R.color.theme_background))
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.rs_splash_bg))
                 isClickable = true
                 elevation = 1000f
             }
@@ -222,7 +222,7 @@ object SplashHandoff {
         try {
             val decor = activity.window.decorView as ViewGroup
             val layer = View(activity).apply {
-                setBackgroundColor(ContextCompat.getColor(activity, R.color.theme_background))
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.rs_splash_bg))
                 isClickable = true
                 elevation = 1000f
             }
@@ -258,7 +258,10 @@ object SplashHandoff {
      * Für die Webseite: übergibt die App gerade ein leeres Startbild? Dann "{\"plain\":1}" (die Webseite spielt ihre
      * Startbild-Animation auf demselben Hintergrund ab), sonst "". (Aus dem JavaScript-Thread – nur Merker lesen.)
      */
-    fun rect(): String = if (active) "{\"plain\":1}" else ""
+    fun rect(): String = if (active) "{\"plain\":1,\"bg\":\"$SPLASH_BG\"}" else ""
+
+    /** Ton des Startbilds (für alle Startbilder der Webseite in der App – auch beim Zurückkommen nach langer Pause) */
+    const val SPLASH_BG = "#0B0C0E"
 
     /**
      * Die Webseite zeigt ihr Startbild. seamless = auf demselben Hintergrund → Fläche ohne Übergang weg;

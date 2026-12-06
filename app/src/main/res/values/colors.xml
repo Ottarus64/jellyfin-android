@@ -14,6 +14,8 @@
 
     <!-- App colors -->
     <color name="theme_background">#18191C</color>
+    <!-- Romeserver: Startbild – tiefer als der App-Grund, die Webseite übernimmt denselben Ton (SplashHandoff / romeserverSplashBg) -->
+    <color name="rs_splash_bg">#0B0C0E</color>
     <color name="playback_controls_background">#60000000</color>
     <color name="playback_info_background">#E018191C</color>
     <color name="playback_timebar_unplayed">#40FFFFFF</color>

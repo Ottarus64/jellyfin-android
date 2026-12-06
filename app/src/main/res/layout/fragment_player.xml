@@ -23,6 +23,16 @@
         android:importantForAccessibility="no"
         android:foreground="@drawable/ripple_background" />
 
+    <View
+        android:id="@+id/intro_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="160dp"
+        android:layout_gravity="bottom"
+        android:alpha="0"
+        android:background="@drawable/rs_intro_scrim"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <FrameLayout
         android:id="@+id/player_overlay"
         android:layout_width="match_parent"
@@ -152,6 +162,28 @@
             android:src="@drawable/ic_screen_unlock_white_24dp"
             android:visibility="gone"
             tools:ignore="KeyboardInaccessibleWidget"
+            tools:visibility="visible" />
+
+        <!-- Romeserver: zu Beginn eines Intros (Film oder Folge) kurz dieser Hinweis -->
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/intro_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start|bottom"
+            android:layout_marginStart="32dp"
+            android:layout_marginEnd="32dp"
+            android:layout_marginBottom="28dp"
+            android:alpha="0"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.01"
+            android:shadowColor="#99000000"
+            android:shadowDy="1"
+            android:shadowRadius="6"
+            android:text="@string/romeserver_intro_playing"
+            android:textColor="#D9FFFFFF"
+            android:textSize="15sp"
+            android:visibility="gone"
+            tools:alpha="1"
             tools:visibility="visible" />
 
         <Button

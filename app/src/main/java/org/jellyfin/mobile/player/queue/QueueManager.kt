@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -163,10 +164,17 @@ class QueueManager(
         if (playOptions.startPosition?.isPositive() == true) return emptySet()
         return withTimeoutOrNull(INTRO_LOOKUP_TIMEOUT_MS) {
             withContext(Dispatchers.IO) {
-                for (main in 1..minOf(MAX_INTROS, currentQueue.size - 1)) {
-                    val intros = runCatching {
-                        apiClient.userLibraryApi.getIntros(itemId = currentQueue[main]).content.items.orEmpty()
-                    }.getOrNull() ?: break
+                // (alle möglichen Stellen gleichzeitig fragen – Filme haben im Kino-Modus oft mehrere Trailer vor dem Intro,
+                // nacheinander gefragt hätte das den Start verzögert)
+                val candidates = (1..minOf(MAX_INTROS, currentQueue.size - 1)).map { main ->
+                    async {
+                        main to runCatching {
+                            apiClient.userLibraryApi.getIntros(itemId = currentQueue[main]).content.items.orEmpty()
+                        }.getOrNull()
+                    }
+                }.awaitAll()
+                for ((main, intros) in candidates) {
+                    intros ?: continue
                     val before = currentQueue.subList(0, main)
                     if (intros.isNotEmpty() && (intros.size == main || intros.any { it.id in before })) {
                         introMainId = currentQueue[main]
@@ -593,7 +601,7 @@ class QueueManager(
     companion object {
         private const val MAX_PLAYBACK_RETRIES = 3
         private const val PLAYBACK_RETRY_RESET_MS = 30_000L
-        private const val MAX_INTROS = 3
+        private const val MAX_INTROS = 8
         private const val INTRO_LOOKUP_TIMEOUT_MS = 2500L
     }
 }
