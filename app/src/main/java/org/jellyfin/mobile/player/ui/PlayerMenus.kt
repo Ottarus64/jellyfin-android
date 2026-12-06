@@ -377,8 +377,8 @@ class PlayerMenus(
             else -> bitrate to " bps"
         }
 
-        // Remove unnecessary trailing zeros
-        val formatted = "%.2f".format(Locale.getDefault(), value).removeSuffix(".00")
+        // Romeserver: ohne überflüssige Nullen („3 Mbps“, „1,5 Mbps“, „720 kbps“) – auch mit deutschem Komma
+        val formatted = "%.2f".format(Locale.getDefault(), value).trimEnd('0').trimEnd('.', ',')
         return formatted + unit
     }
 

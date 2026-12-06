@@ -52,7 +52,7 @@ class RsPlayerMenu(
         val root = anchor.rootView
         val screenW = root.width.takeIf { it > 0 } ?: dm.widthPixels
         val screenH = root.height.takeIf { it > 0 } ?: dm.heightPixels
-        val width = min(dp(340f), screenW - dp(24f))
+        val width = min(dp(300f), screenW - dp(24f))
 
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -61,7 +61,7 @@ class RsPlayerMenu(
                 setColor(CARD)
                 setStroke(dp(1f), STROKE)
             }
-            setPadding(0, dp(6f), 0, dp(8f))
+            setPadding(0, dp(4f), 0, dp(6f))
         }
         val header = TextView(ctx).apply {
             text = title
@@ -69,7 +69,7 @@ class RsPlayerMenu(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             letterSpacing = 0.02f
-            setPadding(dp(20f), dp(10f), dp(20f), dp(6f))
+            setPadding(dp(18f), dp(8f), dp(18f), dp(4f))
         }
         val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         var checkedRow: View? = null
@@ -78,8 +78,8 @@ class RsPlayerMenu(
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(52f)
-                setPadding(dp(14f), dp(8f), dp(10f), dp(8f))
+                minimumHeight = dp(44f)
+                setPadding(dp(12f), dp(6f), dp(10f), dp(6f))
                 val shape = { color: Int -> GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setColor(color) } }
                 background = RippleDrawable(ColorStateList.valueOf(RIPPLE), if (selected) shape(SELECTED) else null, shape(Color.WHITE))
                 isClickable = true
@@ -90,7 +90,7 @@ class RsPlayerMenu(
                 TextView(ctx).apply {
                     text = item.title
                     setTextColor(TEXT)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                     typeface = if (selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
                     maxLines = 2
                 },
@@ -100,9 +100,10 @@ class RsPlayerMenu(
                     TextView(ctx).apply {
                         text = item.detail
                         setTextColor(TEXT_FAINT)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                        maxLines = 2
-                        setPadding(0, dp(2f), 0, 0)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        setPadding(0, dp(1f), 0, 0)
                     },
                 )
             }
@@ -113,7 +114,7 @@ class RsPlayerMenu(
                     imageTintList = ColorStateList.valueOf(accent)
                     visibility = if (selected) View.VISIBLE else View.INVISIBLE
                 },
-                LinearLayout.LayoutParams(dp(22f), dp(22f)).apply { marginStart = dp(12f) },
+                LinearLayout.LayoutParams(dp(20f), dp(20f)).apply { marginStart = dp(10f) },
             )
             row.contentDescription = listOfNotNull(item.title, item.detail).joinToString(", ")
             row.setOnClickListener {
@@ -124,8 +125,8 @@ class RsPlayerMenu(
             list.addView(
                 row,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginStart = dp(6f)
-                    marginEnd = dp(6f)
+                    marginStart = dp(5f)
+                    marginEnd = dp(5f)
                 },
             )
         }
@@ -137,8 +138,17 @@ class RsPlayerMenu(
         box.addView(header)
         box.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // Höhe: so groß wie nötig, höchstens gut die Hälfte des Bildschirms (dann blättern)
-        val maxH = (screenH * MAX_HEIGHT_FRACTION).toInt()
+        // Lage: Unterkante knapp über der Zeitleiste (die bleibt frei), Oberkante nie über der Titelleiste; waagrecht am Knopf
+        // ausgerichtet (am Rand gehalten). Höhe so groß wie nötig – passt es nicht, wird geblättert.
+        val loc = IntArray(2)
+        anchor.getLocationInWindow(loc)
+        val margin = dp(12f)
+        val seek = root.findViewById<View>(R.id.seek_bar_container)?.takeIf { it.isShown && it.height > 0 }
+        val bar = root.findViewById<View>(R.id.toolbar)?.takeIf { it.isShown && it.height > 0 }
+        val pos = IntArray(2)
+        val bottomLimit = seek?.let { it.getLocationInWindow(pos); pos[1] - dp(6f) } ?: (loc[1] - dp(10f))
+        val topLimit = bar?.let { it.getLocationInWindow(pos); pos[1] + it.height + dp(2f) } ?: margin
+        val maxH = min((screenH * MAX_HEIGHT_FRACTION).toInt(), (bottomLimit - topLimit).coerceAtLeast(dp(140f)))
         box.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -148,13 +158,8 @@ class RsPlayerMenu(
             scroll.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH - (height - scroll.measuredHeight))
             height = maxH
         }
-
-        // Lage: über dem Knopf, waagrecht an ihm ausgerichtet (am Rand gehalten); kein Platz oben → darunter
-        val loc = IntArray(2)
-        anchor.getLocationInWindow(loc)
-        val margin = dp(12f)
         val x = (loc[0] + anchor.width / 2 - width / 2).coerceIn(margin, (screenW - width - margin).coerceAtLeast(margin))
-        var y = loc[1] - height - dp(10f)
+        var y = bottomLimit - height
         if (y < margin) y = (loc[1] + anchor.height + dp(10f)).coerceAtMost((screenH - height - margin).coerceAtLeast(margin))
 
         val pw = PopupWindow(box, width, height, true).apply {
@@ -178,7 +183,7 @@ class RsPlayerMenu(
         box.scaleX = ENTER_SCALE
         box.scaleY = ENTER_SCALE
         box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS).setInterpolator(DecelerateInterpolator(2f)).start()
-        checkedRow?.let { row -> scroll.post { scroll.scrollTo(0, (row.top - dp(56f)).coerceAtLeast(0)) } }
+        checkedRow?.let { row -> scroll.post { scroll.scrollTo(0, (row.top - dp(44f)).coerceAtLeast(0)) } }
     }
 
     fun dismiss() {
@@ -200,7 +205,7 @@ class RsPlayerMenu(
         const val TEXT = 0xFFEDEDF0.toInt()
         const val TEXT_DIM = 0x99EDEDF0.toInt()
         const val TEXT_FAINT = 0x8CEDEDF0.toInt()
-        const val MAX_HEIGHT_FRACTION = 0.62f
+        const val MAX_HEIGHT_FRACTION = 0.58f
         const val ENTER_SCALE = 0.96f
         const val ENTER_MS = 150L
         const val EXIT_MS = 110L
