@@ -191,7 +191,7 @@ object RsDynColor {
             var h = Math.toDegrees(kotlin.math.atan2(cen[j][2], cen[j][1]))
             if (h < 0) h += 360.0
             val skin = if (h > 30 && h < 85 && c < 0.12) 0.4 else 1.0
-            val s = (gw[j] / tot).pow(0.65) * (c / 0.1).pow(1.4) * (1 - minOf(0.8, abs(cen[j][0] - 0.6) * 1.2)) * skin
+            val s = (gw[j] / tot).pow(0.75) * (c / 0.1).pow(1.15) * (1 - minOf(0.8, abs(cen[j][0] - 0.6) * 1.2)) * skin
             groups += Grp(h, c, cen[j][0], s)
         }
         groups.sortByDescending { it.s }
@@ -204,7 +204,7 @@ object RsDynColor {
         return fromOklch(e[1], c, e[0]) to fromOklch(e[3], c, fh)
     }
 
-    // ---- Nur schöne Farben (wie die Webseite, romeserver-extras 0.18.51): zwölf abgestimmte Akzentfarben ----
+    // ---- Nur schöne Farben (wie die Webseite, romeserver-extras 0.18.52): zwölf abgestimmte Akzentfarben ----
     private class Grp(val h: Double, val c: Double, val l: Double, val s: Double)
 
     // Ton, Helligkeit, Chroma, Knopf-Helligkeit, (Knopf-Ton)
@@ -215,13 +215,14 @@ object RsDynColor {
         doubleArrayOf(305.0, 0.68, 0.17, 0.56), doubleArrayOf(335.0, 0.70, 0.175, 0.58), doubleArrayOf(358.0, 0.74, 0.14, 0.60),
     )
 
-    private fun ugly(g: Grp) = (g.h >= 88 && g.h < 130) || (g.h >= 25 && g.h < 88 && (g.c < 0.085 || g.l < 0.45))
+    private fun ugly(g: Grp) = (g.h >= 88 && g.h < 130) || (g.h >= 25 && g.h < 88 && (g.c < 0.13 || g.l < 0.45)) ||
+        ((g.h < 25 || g.h >= 345) && (g.c < 0.11 || g.l < 0.42))
 
     private fun chooseHue(best: Grp, groups: List<Grp>): Double {
         if (!ugly(best)) return best.h
-        groups.firstOrNull { it !== best && !ugly(it) && it.c >= 0.05 && it.s >= best.s * 0.45 }?.let { return it.h }
+        groups.firstOrNull { it !== best && !ugly(it) && it.c >= 0.05 && it.s >= best.s * 0.3 }?.let { return it.h }
         if (best.h >= 88 && best.h < 130) return if (best.h < 105) 82.0 else 152.0
-        return 188.0
+        return if (best.h < 25 || best.h >= 345) 255.0 else 188.0
     }
 
     private fun hueDist(a: Double, b: Double): Double { val d = abs(a - b) % 360; return if (d > 180) 360 - d else d }
