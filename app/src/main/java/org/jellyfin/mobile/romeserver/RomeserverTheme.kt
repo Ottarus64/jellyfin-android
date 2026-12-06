@@ -23,6 +23,7 @@ object RomeserverTheme {
     private const val DEFAULT_FILL = "#BD5D3A"
     private const val RIPPLE = 0x33FFFFFF
     private const val PILL_RADIUS_DP = 24
+    private const val SKIP_GLASS = 0xD9282A30.toInt()
 
     private lateinit var appContext: Context
 
@@ -117,21 +118,18 @@ object RomeserverTheme {
         player.skipSegmentButton.background = skipBackground(player.root.resources, playerFill())
     }
 
-    /** „Überspringen“: Pille in der gefüllten Farbe; darüber eine hellere Fläche, die beim Ablaufen von rechts nach links schrumpft */
+    /**
+     * „Überspringen“: Pille in der gefüllten Farbe, die beim Ablaufen von links nach rechts zurückweicht – darunter kommt
+     * ein neutrales, dunkles Glas zum Vorschein (keine zweite Farbe, kein anderer Ton derselben Farbe)
+     */
     private fun skipBackground(res: android.content.res.Resources, fillColor: Int): RippleDrawable {
         val r = res.dip(PILL_RADIUS_DP).toFloat()
-        val base = GradientDrawable().apply { cornerRadius = r; setColor(mix(fillColor, Color.BLACK, 0.38f)) }
+        val base = GradientDrawable().apply { cornerRadius = r; setColor(SKIP_GLASS) }
         val top = GradientDrawable().apply { cornerRadius = r; setColor(fillColor) }
-        val clip = android.graphics.drawable.ClipDrawable(top, android.view.Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 10000 }
+        val clip = android.graphics.drawable.ClipDrawable(top, android.view.Gravity.END, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 10000 }
         val layers = android.graphics.drawable.LayerDrawable(arrayOf(base, clip)).apply { setId(1, org.jellyfin.mobile.R.id.rs_skip_progress) }
         return RippleDrawable(ColorStateList.valueOf(RIPPLE), layers, null)
     }
-
-    private fun mix(c: Int, with: Int, t: Float): Int = Color.rgb(
-        (Color.red(c) * (1 - t) + Color.red(with) * t).toInt(),
-        (Color.green(c) * (1 - t) + Color.green(with) * t).toInt(),
-        (Color.blue(c) * (1 - t) + Color.blue(with) * t).toInt(),
-    )
 
     private fun parse(hex: String?): Int? = try {
         if (hex != null && Regex("^#[0-9A-Fa-f]{6}$").matches(hex)) Color.parseColor(hex) else null

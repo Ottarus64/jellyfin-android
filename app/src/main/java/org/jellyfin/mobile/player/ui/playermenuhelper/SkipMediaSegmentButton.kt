@@ -15,7 +15,7 @@ import org.jellyfin.sdk.model.api.MediaSegmentDto
  * „Überspringen“-Knopf für Intro, Rückblick, Abspann.
  *
  * Romeserver: Der Knopf erscheint zu Beginn des Abschnitts und läuft sichtbar ab – die helle Fläche im Knopf schrumpft
- * in ein paar Sekunden von rechts nach links, dann blendet er sich aus (wie bei Streaming-Apps). Sind die Steuerelemente
+ * in ein paar Sekunden von links nach rechts (darunter dunkles Glas), dann blendet er sich aus (wie bei Streaming-Apps). Sind die Steuerelemente
  * sichtbar (einmal antippen), ist er wieder da – dann ruhig, ohne Ablaufen, über der Zeitleiste. Ohne Steuerelemente
  * sitzt er tiefer, näher am Bildrand (dort ist dann nichts anderes).
  */

@@ -143,12 +143,10 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             playerMenus?.onQueueItemChanged(mediaSource, viewModel.queueManager.hasNext())
             applyPlayerColors(main ?: mediaSource.item)
         }
-        // Romeserver: Eintrag des eigentlichen Videos ist da → Titel oben (im Intro) und Farben (Dynamisch)
+        // Romeserver: Eintrag des eigentlichen Videos ist da → Titel in der Leiste (im Intro) und Farben (Dynamisch)
         viewModel.queueManager.introMainItem.observe(this) { item ->
             if (item == null || !introPlaying) return@observe
-            val name = itemDisplayName(requireContext(), item)
-            toolbar.title = name
-            showIntroTitle(name)
+            toolbar.title = itemDisplayName(requireContext(), item)
             applyPlayerColors(item)
         }
 
@@ -328,59 +326,19 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
     /**
      * Romeserver: läuft gerade ein Intro (Vorspann aus dem Kino-Modus)?
-     * Dann gibt es keine Steuerelemente und keine Gesten. Antippen zeigt kurz unten „Intro wird abgespielt…“
-     * (statt der Steuerelemente), erneutes Antippen blendet es wieder aus. Zurück beendet wie gewohnt.
+     * Es läuft wie ein Teil des eigentlichen Videos: Steuerung wie immer (anhalten, zurück …), oben in der Leiste steht schon
+     * der Titel des eigentlichen Videos – zu sehen nur, wenn man die Steuerung aufmacht. Kein Ladekreis beim Übergang.
      */
     var introPlaying = false
         private set
     private var introHandover = false
 
-    private val hideIntroHintAction = Runnable { showIntroHint(false) }
-
     private fun setIntroMode(intro: Boolean) {
         if (_playerBinding == null || intro == introPlaying) return
         introPlaying = intro
-        if (intro) {
-            playerView.hideController()
-            playerView.useController = false
-            // Titel des eigentlichen Videos gleich oben (sobald sein Eintrag da ist – meist schon jetzt)
-            viewModel.queueManager.introMainItem.value?.let { showIntroTitle(itemDisplayName(requireContext(), it)) }
-        } else {
-            // Video beginnt: der Titel bleibt noch einen Moment stehen (wie beim Start eines Videos), dann weich weg
-            _playerBinding?.root?.let { root ->
-                root.removeCallbacks(hideIntroTitleAction)
-                root.postDelayed(hideIntroTitleAction, INTRO_TITLE_LINGER_MS)
-            }
-            showIntroHint(false)
+        if (!intro) {
             introHandover = true
             loadingIndicator.isVisible = false
-            val inPip = AndroidVersion.isAtLeastN && activity?.isInPictureInPictureMode == true
-            playerView.useController = !inPip && !playerLockScreenHelper.isLocked
-            playerView.hideController()
-        }
-    }
-
-    private val hideIntroTitleAction = Runnable { showIntroTitle(null) }
-
-    /** Romeserver: Titel oben während des Intros (null: ausblenden) */
-    private fun showIntroTitle(name: String?) {
-        val binding = _playerBinding ?: return
-        val views = listOf(binding.introTitle, binding.introTopScrim)
-        if (name != null) {
-            binding.root.removeCallbacks(hideIntroTitleAction)
-            binding.introTitle.text = name
-        }
-        views.forEach { view ->
-            view.animate().cancel()
-            if (name != null) {
-                if (!view.isVisible) {
-                    view.alpha = 0f
-                    view.isVisible = true
-                }
-                view.animate().alpha(1f).setStartDelay(0).setDuration(INTRO_TITLE_FADE_MS).start()
-            } else if (view.isVisible) {
-                view.animate().alpha(0f).setStartDelay(0).setDuration(INTRO_TITLE_FADE_MS).withEndAction { view.isVisible = false }.start()
-            }
         }
     }
 
@@ -407,7 +365,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         }
         val cur = activity.window.attributes.screenBrightness
         val k = if (cur < 0f || cur <= baseBrightness) 1f else (baseBrightness / cur).toDouble().pow(0.8).toFloat().coerceIn(0.38f, 1f)
-        val targets = listOf(playerControlsView, binding.skipSegmentButton, binding.introTitle, binding.introLabel, binding.playbackInfo, binding.unlockScreenButton)
+        val targets = listOf(playerControlsView, binding.skipSegmentButton, binding.playbackInfo, binding.unlockScreenButton)
         targets.forEach { view -> dimView(view, k) }
     }
 
@@ -420,31 +378,6 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setScale(k, k, k, 1f) })
         }
         view.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
-    }
-
-    /** Antippen während des Intros: Hinweis zeigen bzw. wieder ausblenden */
-    fun onIntroTap() {
-        val label = _playerBinding?.introLabel ?: return
-        showIntroHint(!(label.isVisible && label.alpha > 0f))
-    }
-
-    private fun showIntroHint(show: Boolean) {
-        val binding = _playerBinding ?: return
-        val views = listOf(binding.introLabel, binding.introScrim)
-        binding.root.removeCallbacks(hideIntroHintAction)
-        views.forEach { view ->
-            view.animate().cancel()
-            if (show) {
-                if (!view.isVisible) {
-                    view.alpha = 0f
-                    view.isVisible = true
-                }
-                view.animate().alpha(1f).setStartDelay(0).setDuration(INTRO_HINT_FADE_MS).start()
-            } else if (view.isVisible) {
-                view.animate().alpha(0f).setStartDelay(0).setDuration(INTRO_HINT_FADE_MS).withEndAction { view.isVisible = false }.start()
-            }
-        }
-        if (show) binding.root.postDelayed(hideIntroHintAction, Constants.DEFAULT_CONTROLS_TIMEOUT_MS.toLong())
     }
 
     /**
@@ -565,7 +498,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
-        playerView.useController = !isInPictureInPictureMode && !introPlaying
+        playerView.useController = !isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             playerMenus?.dismissPlaybackInfo()
             playerLockScreenHelper.hideUnlockButton()
@@ -613,9 +546,4 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         viewModel.setPlayerMenuHelper(menuHelper)
     }
 
-    private companion object {
-        const val INTRO_HINT_FADE_MS = 220L
-        const val INTRO_TITLE_FADE_MS = 320L
-        const val INTRO_TITLE_LINGER_MS = 2600L
-    }
 }

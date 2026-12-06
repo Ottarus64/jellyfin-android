@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Romeserver: eigene Texte (getrennt von den Jellyfin-Übersetzungen, damit Updates von Jellyfin nicht kollidieren) -->
 <resources>
-    <string name="romeserver_intro_playing" translatable="false">Intro wird abgespielt…</string>
     <!-- Seite „Mit Server verbinden“ -->
     <string name="rs_connect_title" translatable="false">Willkommen</string>
     <string name="rs_connect_subtitle" translatable="false">Verbinde die App mit deinem Server.</string>
