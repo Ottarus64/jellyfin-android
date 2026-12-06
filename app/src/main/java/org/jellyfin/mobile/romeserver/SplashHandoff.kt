@@ -14,10 +14,16 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreenViewProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.romeserver.net.RsBridge
 import timber.log.Timber
 import java.lang.ref.WeakReference
+import java.util.concurrent.TimeUnit
 
 /**
  * Romeserver: ein einziges Startbild vom Antippen des App-Symbols bis zur fertigen Startseite.
@@ -64,9 +70,53 @@ object SplashHandoff {
     /** Darf die Webseite nach der Pause ihr Startbild zeigen? (Sie meldet es beim Verlassen; ältere Skripte: ja) */
     @Volatile var idleOk = true
 
-    private val idleRun = Runnable {
+    // ---- (rs-1.0.36) Nach langer Pause: die Seite im Hintergrund ganz schließen ----
+    // Ein Grund über der App reicht nicht: beim Zurückwechseln zeigt Android zuerst sein eigenes Foto der App, wie man sie verlassen
+    // hat (die alte Startseite), und erst danach das erste Bild der App. Dieses Foto lässt sich nachträglich nicht mehr ändern.
+    // Ist die Seite dagegen geschlossen, zeigt Android beim Öffnen sein Startbild (derselbe ruhige Grund) – und die App startet
+    // frisch mit ihrem Startbild: genau wie beim normalen Start, die Startseite steht danach am Anfang. Nicht, wenn gerade etwas
+    // läuft (Musik über die Webseite) oder die Webseite „nicht jetzt“ gesagt hat (offener Dialog …) – dann wie bisher der Grund.
+    // Der Zeitgeber läuft zweimal: in der App und über Android (WorkManager) – eine eingefrorene App weckt Android dafür auf.
+    private const val IDLE_WORK = "rs-idle-reset"
+    private const val IDLE_SETTLE_MS = 400L     // (gleich danach doch zurückgekommen? dann nicht schließen)
+    private var idleFinished = false
+
+    /** Läuft gerade etwas, das nicht abbrechen darf? (setzt MainActivity: Wiedergabe über die Webseite) */
+    @Volatile var busyCheck: (() -> Boolean)? = null
+
+    private val idleRun = Runnable { idleFire() }
+
+    /** Pause ist lang genug (App-Zeitgeber oder [RsIdleWorker]) – kurz abwarten, ob die App nicht gerade zurückkommt */
+    fun idleFire() {
+        idleHandler.removeCallbacks(idleFinishRun)
+        if (idleTarget?.get() != null) idleHandler.postDelayed(idleFinishRun, IDLE_SETTLE_MS)
+    }
+
+    private val idleFinishRun = Runnable {
         val activity = idleTarget?.get() ?: return@Runnable
-        placeResumeCover(activity)
+        if (backgroundAt == 0L || activity.isFinishing || activity.isDestroyed) return@Runnable
+        if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@Runnable
+        if (SystemClock.elapsedRealtime() - backgroundAt < IDLE_MS - 1_000L) return@Runnable
+        val busy = runCatching { busyCheck?.invoke() == true }.getOrDefault(true)
+        if (!idleOk || busy) {
+            if (!busy) return@Runnable
+            placeResumeCover(activity)
+            return@Runnable
+        }
+        Timber.i("Romeserver: lange Pause – Seite geschlossen, nächstes Öffnen startet frisch")
+        idleFinished = true
+        idleTarget = null
+        cancelIdleWork(activity)
+        activity.finish()
+    }
+
+    private fun scheduleIdleWork(activity: Activity) = runCatching {
+        val req = OneTimeWorkRequestBuilder<RsIdleWorker>().setInitialDelay(IDLE_MS + 5_000L, TimeUnit.MILLISECONDS).build()
+        WorkManager.getInstance(activity.applicationContext).enqueueUniqueWork(IDLE_WORK, ExistingWorkPolicy.REPLACE, req)
+    }.onFailure { Timber.d(it, "Romeserver: Pausen-Zeitgeber über Android nicht möglich") }
+
+    private fun cancelIdleWork(activity: Activity) = runCatching {
+        WorkManager.getInstance(activity.applicationContext).cancelUniqueWork(IDLE_WORK)
     }
 
     private fun placeResumeCover(activity: Activity) {
@@ -252,12 +302,15 @@ object SplashHandoff {
 
     /** App geht in den Hintergrund (webVisible: die Webseite ist zu sehen, nicht Player/Verbinden). */
     fun onBackground(activity: Activity, webVisible: Boolean) {
+        if (activity.isFinishing) return
         backgroundAt = SystemClock.elapsedRealtime()
         idleHandler.removeCallbacks(idleRun)
+        idleHandler.removeCallbacks(idleFinishRun)
         idleTarget = null
-        if (!webVisible) return
+        if (!webVisible) { cancelIdleWork(activity); return }
         idleTarget = WeakReference(activity)
         idleHandler.postDelayed(idleRun, IDLE_MS)
+        scheduleIdleWork(activity)
     }
 
     /** App kommt zurück (onStart, vor dem ersten Bild): nach langer Pause liegt der Grund – oder kommt jetzt noch. */
@@ -265,7 +318,10 @@ object SplashHandoff {
         val away = if (backgroundAt == 0L) 0L else SystemClock.elapsedRealtime() - backgroundAt
         backgroundAt = 0L
         idleHandler.removeCallbacks(idleRun)
+        idleHandler.removeCallbacks(idleFinishRun)
         idleTarget = null
+        cancelIdleWork(activity)
+        if (idleFinished) { idleFinished = false; return }        // frisch gestartet: normales Startbild, kein Grund extra
         if (!resumeCover && webVisible && away >= IDLE_MS) placeResumeCover(activity)
         if (!resumeCover) return
         val layer = overlay

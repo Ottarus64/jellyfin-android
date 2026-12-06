@@ -104,6 +104,9 @@ class MainActivity : AppCompatActivity() {
         // Romeserver: ein Startbild bis zur fertigen Startseite (SplashHandoff)
         RomeserverTheme.init(this)
         RsLangConductor.init(this)
+        // Romeserver: nach langer Pause wird die Seite im Hintergrund geschlossen – nicht, solange die Webseite etwas abspielt
+        val selfRef = java.lang.ref.WeakReference(this)
+        SplashHandoff.busyCheck = { selfRef.get()?.serviceBinder?.isPlaying == true }
         installSplashScreen().setOnExitAnimationListener { provider -> SplashHandoff.takeOver(this, provider) }
         setupKoinFragmentFactory()
         enableEdgeToEdge(
