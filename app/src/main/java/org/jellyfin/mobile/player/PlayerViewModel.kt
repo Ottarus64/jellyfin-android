@@ -37,6 +37,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.romeserver.RomeserverTheme
+import org.jellyfin.mobile.romeserver.RsDolbyVision
+import androidx.media3.common.Tracks
+import androidx.lifecycle.Lifecycle
 import org.jellyfin.mobile.BuildConfig
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.AppPreferences
@@ -243,7 +246,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
             else -> DefaultLoadControl()
         }
         val appPreferences: AppPreferences = get()
-        val renderersFactory = DefaultRenderersFactory(getApplication()).apply {
+        // Romeserver: Bildspur-Renderer spielt Dolby Vision Profil 7 als HEVC/HDR10 (statt schwarzem Bild)
+        val renderersFactory = RsDolbyVision.RenderersFactory(getApplication()).apply {
             setEnableDecoderFallback(true) // Fallback only works if initialization fails, not decoding at playback time
             val rendererMode = when {
                 fallbackPreferExtensionRenderers -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
@@ -312,6 +316,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         player.prepare()
 
         initialTracksSelected.set(false)
+        videoWatchReset()
 
         val startTime = jellyfinMediaSource.startTime
         if (startTime > Duration.ZERO) player.seekTo(startTime.inWholeMilliseconds)
@@ -732,6 +737,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
         // Setup or stop regular progress updates
         if (playbackState == Player.STATE_READY && playWhenReady) {
+            videoWatchStart(player)
             startProgressUpdates()
             if (!playerMenuHelper?.chapterMarkings?.markings.isNullOrEmpty()) {
                 startChapterMarkingUpdates()
@@ -775,6 +781,64 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         super.onPositionDiscontinuity(oldPosition, newPosition, reason)
         playerOrNull?.setWatchedChapterMarkings()
         playerOrNull?.updateSkipMediaSegmentButton()
+    }
+
+    // ---- Romeserver: Bild kommt nicht (Format kann dieses Gerät nicht) → automatisch umwandeln lassen ----
+    // Zwei Fälle: für die Bildspur gibt es gar keinen Decoder (z. B. Dolby Vision Profil 5 ohne DV-Decoder) – oder es gibt
+    // einen, aber nach Sekunden Wiedergabe ist noch kein einziges Bild gekommen (Ton läuft, Bild schwarz). Dann einmal je
+    // Titel neu starten, mit Umwandlung durch den Server, an derselben Stelle.
+    private companion object {
+        const val VIDEO_WATCH_MS = 6_000L
+        const val VIDEO_WATCH_MIN_PLAYED_MS = 3_000L
+    }
+
+    private var videoFirstFrame = false
+    private var videoFallbackFor: String? = null
+    private var videoWatchJob: Job? = null
+
+    private fun videoWatchReset() {
+        videoFirstFrame = false
+        videoWatchJob?.cancel()
+        videoWatchJob = null
+    }
+
+    override fun onRenderedFirstFrame() {
+        videoFirstFrame = true
+        videoWatchJob?.cancel()
+    }
+
+    override fun onTracksChanged(tracks: Tracks) {
+        val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+        if (video.isEmpty()) return
+        val playable = video.any { group -> (0 until group.length).any { group.isTrackSupported(it, true) } }
+        if (!playable) videoUnplayable("keine passende Bildspur")
+    }
+
+    private fun videoWatchStart(player: Player) {
+        if (videoFirstFrame || videoWatchJob?.isActive == true) return
+        if (!player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) return
+        val startPos = player.currentPosition
+        videoWatchJob = viewModelScope.launch {
+            delay(VIDEO_WATCH_MS)
+            val p = playerOrNull ?: return@launch
+            val visible = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (!videoFirstFrame && visible && p.isPlaying && p.currentPosition - startPos >= VIDEO_WATCH_MIN_PLAYED_MS &&
+                p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
+            ) {
+                videoUnplayable("nach ${VIDEO_WATCH_MS / 1000} s noch kein Bild")
+            }
+        }
+    }
+
+    private fun videoUnplayable(why: String) {
+        val source = queueManager.getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource ?: return
+        if (source.playMethod == PlayMethod.TRANSCODE || videoFallbackFor == source.id) return
+        videoFallbackFor = source.id
+        Timber.w("Romeserver: Bild nicht abspielbar (%s) → Umwandlung durch den Server", why)
+        _error.postValue(getApplication<Application>().getString(R.string.romeserver_video_transcode))
+        val startPosition = (playerOrNull?.currentPosition ?: 0L).milliseconds
+        fallbackRetryJob?.cancel()
+        fallbackRetryJob = viewModelScope.launch { queueManager.restartWithTranscoding(startPosition) }
     }
 
     override fun onPlayerError(error: PlaybackException) {

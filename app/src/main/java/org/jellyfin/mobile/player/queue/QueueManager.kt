@@ -351,6 +351,23 @@ class QueueManager(
         ) == null
     }
 
+    /** Romeserver: Bild kann dieses Gerät nicht → derselbe Titel an derselben Stelle, vom Server umgewandelt */
+    suspend fun restartWithTranscoding(startPosition: Duration): Boolean {
+        val currentMediaSource = getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource ?: return false
+        if (currentMediaSource.playMethod == PlayMethod.TRANSCODE) return false
+        return startRemotePlayback(
+            itemId = currentMediaSource.itemId,
+            mediaSourceId = currentMediaSource.id,
+            maxStreamingBitrate = currentMediaSource.maxStreamingBitrate,
+            startTime = startPosition,
+            audioStreamIndex = currentMediaSource.selectedAudioStreamIndex,
+            subtitleStreamIndex = currentMediaSource.selectedSubtitleStreamIndex,
+            playWhenReady = true,
+            enableDirectPlay = false,
+            enableDirectStream = false,
+        ) == null
+    }
+
     /**
      * Change the maximum bitrate to the specified value.
      */
