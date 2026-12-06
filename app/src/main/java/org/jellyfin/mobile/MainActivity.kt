@@ -28,6 +28,7 @@ import org.jellyfin.mobile.player.cast.IChromecast
 import org.jellyfin.mobile.player.ui.PlayerFragment
 import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.romeserver.RsUpdater
+import org.jellyfin.mobile.romeserver.RsLangConductor
 import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.romeserver.net.RsConnection
 import org.jellyfin.mobile.romeserver.net.RsConnectionBanner
@@ -102,6 +103,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Romeserver: ein Startbild bis zur fertigen Startseite (SplashHandoff)
         RomeserverTheme.init(this)
+        RsLangConductor.init(this)
         installSplashScreen().setOnExitAnimationListener { provider -> SplashHandoff.takeOver(this, provider) }
         setupKoinFragmentFactory()
         enableEdgeToEdge(

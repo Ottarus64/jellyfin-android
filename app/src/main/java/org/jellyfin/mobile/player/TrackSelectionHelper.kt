@@ -5,6 +5,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import org.jellyfin.mobile.player.source.ExternalSubtitleStream
 import org.jellyfin.mobile.player.source.JellyfinMediaSource
 import org.jellyfin.mobile.player.source.LocalJellyfinMediaSource
+import org.jellyfin.mobile.romeserver.RsLangConductor
 import org.jellyfin.mobile.utils.clearSelectionAndDisableRendererByType
 import org.jellyfin.mobile.utils.selectTrackByTypeAndGroup
 import org.jellyfin.sdk.model.api.MediaStream
@@ -38,6 +39,8 @@ class TrackSelectionHelper(
         val mediaSource = mediaSourceOrNull ?: return false
         val selectedMediaStream = mediaSource.mediaStreams[mediaStreamIndex]
         require(selectedMediaStream.type == MediaStreamType.AUDIO)
+        // Romeserver: von Hand gewählt → für die Serie merken (nächste Folgen starten genauso)
+        RsLangConductor.learn(mediaSource.item, selectedMediaStream, mediaSource.selectedSubtitleStream)
 
         // For transcoding and external streams, we need to restart playback
         if (mediaSource.playMethod == PlayMethod.TRANSCODE || selectedMediaStream.isExternal) {
@@ -96,6 +99,7 @@ class TrackSelectionHelper(
         val mediaSource = viewModel.mediaSourceOrNull ?: return false
         val selectedMediaStream = mediaSource.mediaStreams.getOrNull(mediaStreamIndex)
         require(selectedMediaStream == null || selectedMediaStream.type == MediaStreamType.SUBTITLE)
+        RsLangConductor.learn(mediaSource.item, mediaSource.selectedAudioStream, selectedMediaStream)
 
         // If the selected subtitle stream requires encoding or the current subtitle is baked into the stream,
         // we need to restart playback

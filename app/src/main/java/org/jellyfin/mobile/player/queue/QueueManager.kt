@@ -30,6 +30,7 @@ import org.jellyfin.mobile.player.source.LocalJellyfinMediaSource
 import org.jellyfin.mobile.player.source.MediaSourceResolver
 import org.jellyfin.mobile.player.source.PlaybackDetails
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
+import org.jellyfin.mobile.romeserver.RsLangConductor
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.systemApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
@@ -42,6 +43,7 @@ import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.PlayMethod
+import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
@@ -137,6 +139,7 @@ class QueueManager(
                 audioStreamIndex = playOptions.audioStreamIndex,
                 subtitleStreamIndex = playOptions.subtitleStreamIndex,
                 playWhenReady = true,
+                conduct = true,
             )
         }
 
@@ -238,6 +241,7 @@ class QueueManager(
         playWhenReady: Boolean = true,
         enableDirectPlay: Boolean? = null,
         enableDirectStream: Boolean? = null,
+        conduct: Boolean = false,
     ): PlayerException? {
         // Romeserver: während des Intros schon vorbereitet? Dann ohne erneute Anfrage weiter (kein Warten nach dem Intro)
         val prepared = preResolved?.takeIf { (id, _) ->
@@ -258,7 +262,10 @@ class QueueManager(
                 enableDirectPlay = enableDirectPlay,
                 enableDirectStream = enableDirectStream,
             )
-        ).onSuccess { jellyfinMediaSource ->
+        ).mapCatching { source ->
+            // Romeserver: Sprach-Dirigent – Ton und Untertitel nach Gelerntem bzw. den eigenen Regeln
+            if (conduct) conductLanguages(source, itemId, maxStreamingBitrate, startTime, mediaSourceId) else source
+        }.onSuccess { jellyfinMediaSource ->
             // Ensure transcoding of the current element is stopped
             getCurrentMediaSourceOrNull()?.let { oldMediaSource ->
                 viewModel.stopTranscoding(oldMediaSource as RemoteJellyfinMediaSource)
@@ -285,6 +292,48 @@ class QueueManager(
             return error as? PlayerException
         }
         return null
+    }
+
+    /**
+     * Romeserver: Sprach-Dirigent. Auf der Detailseite selbst gewählt → so lassen und für die Serie merken. Sonst Gelerntes bzw.
+     * Regeln anwenden: bei direkter Wiedergabe nur umschalten; wird umgewandelt (oder ein Untertitel eingebrannt), den Server mit
+     * den gewünschten Spuren noch einmal fragen.
+     */
+    private suspend fun conductLanguages(
+        source: RemoteJellyfinMediaSource,
+        itemId: UUID,
+        maxStreamingBitrate: Int?,
+        startTime: Duration?,
+        mediaSourceId: String?,
+    ): RemoteJellyfinMediaSource {
+        if (isIntro(source)) return source
+        if (RsLangConductor.takeExplicit(itemId)) {
+            RsLangConductor.learn(source.item, source.selectedAudioStream, source.selectedSubtitleStream)
+            return source
+        }
+        val pick = RsLangConductor.pick(source.item?.seriesId?.toString(), RsLangConductor.tracksOf(source.mediaStreams)) ?: return source
+        val audio = pick.audio?.let { i -> source.mediaStreams.getOrNull(i) }
+        val sub = pick.sub.takeIf { it >= 0 }?.let { i -> source.mediaStreams.getOrNull(i) }
+        val sameAudio = audio == null || audio === source.selectedAudioStream
+        val sameSub = sub === source.selectedSubtitleStream
+        if (sameAudio && sameSub) return source
+        Timber.i("Romeserver: Sprache gewählt – Ton %s, Untertitel %s", audio?.language, sub?.language ?: "aus")
+        val viaServer = source.playMethod == PlayMethod.TRANSCODE || audio?.isExternal == true ||
+            sub?.deliveryMethod == SubtitleDeliveryMethod.ENCODE || source.selectedSubtitleStream?.deliveryMethod == SubtitleDeliveryMethod.ENCODE
+        if (!viaServer) {
+            if (audio != null) source.selectAudioStream(audio)
+            source.selectSubtitleStream(sub)
+            return source
+        }
+        return mediaSourceResolver.resolveMediaSource(
+            itemId = itemId,
+            mediaSourceId = mediaSourceId ?: source.id,
+            deviceProfile = deviceProfile,
+            maxStreamingBitrate = maxStreamingBitrate,
+            startTime = startTime,
+            audioStreamIndex = audio?.index ?: source.selectedAudioStreamIndex,
+            subtitleStreamIndex = sub?.index ?: -1,
+        ).getOrNull() ?: source
     }
 
     /**
@@ -405,6 +454,7 @@ class QueueManager(
             itemId = currentQueue[--currentQueueIndex],
             mediaSourceId = null,
             maxStreamingBitrate = currentMediaSource.maxStreamingBitrate,
+            conduct = true,
         )
         return true
     }
@@ -423,6 +473,7 @@ class QueueManager(
                 itemId = currentQueue[++currentQueueIndex],
                 mediaSourceId = null,
                 maxStreamingBitrate = currentMediaSource.maxStreamingBitrate,
+                conduct = true,
             )
             null -> return false
         }

@@ -21,6 +21,7 @@ import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.romeserver.RsUpdater
+import org.jellyfin.mobile.romeserver.RsLangConductor
 import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.romeserver.net.RsBridge
 import org.jellyfin.mobile.romeserver.net.RsConnection
@@ -100,6 +101,22 @@ class NativeInterface(private val context: Context) : KoinComponent {
     /** Romeserver: Ton des App-Startbilds (#RRGGBB) – das Startbild der Webseite liegt auf demselben Grund */
     @JavascriptInterface
     fun romeserverSplashBg(): String = SplashHandoff.SPLASH_BG
+
+    // ---- Romeserver: Sprach-Dirigent (Einstellungen → Sprache; Detailseite zeigt gleich die Wahl) ----
+    @JavascriptInterface
+    fun romeserverLangGet(): String = RsLangConductor.stateJson()
+
+    @JavascriptInterface
+    fun romeserverLangSet(json: String?) = RsLangConductor.setFromJson(json)
+
+    @JavascriptInterface
+    fun romeserverLangForget() = RsLangConductor.forget()
+
+    @JavascriptInterface
+    fun romeserverLangPick(json: String?): String = RsLangConductor.pickJson(json)
+
+    @JavascriptInterface
+    fun romeserverLangExplicit(itemId: String?) = RsLangConductor.markExplicit(itemId)
 
     /** Romeserver: Farbe nur für den Player – mode = auto | dyn | fix (fix: mit Farben #RRGGBB) */
     @JavascriptInterface
