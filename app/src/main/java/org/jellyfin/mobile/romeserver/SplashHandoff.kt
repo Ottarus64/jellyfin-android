@@ -92,12 +92,7 @@ object SplashHandoff {
     /** Foto der App für „Zuletzt verwendet“ / das Zurückwechseln: während der Grund liegt, keins von der alten Seite */
     private fun previewShots(activity: Activity, enabled: Boolean) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                activity.setRecentsScreenshotEnabled(enabled)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                @Suppress("DEPRECATION")
-                activity.setDisablePreviewScreenshots(!enabled)
-            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(enabled)
         } catch (e: RuntimeException) {
             Timber.d(e, "Romeserver: Vorschaubild nicht umschaltbar")
         }
