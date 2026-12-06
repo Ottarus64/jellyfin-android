@@ -48,7 +48,7 @@ class RsPlayerMenu(
         val ctx = anchor.context
         val dm = ctx.resources.displayMetrics
         fun dp(v: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, dm).roundToInt()
-        val accent = RomeserverTheme.accent()
+        val accent = RomeserverTheme.playerAccent()
         val root = anchor.rootView
         val screenW = root.width.takeIf { it > 0 } ?: dm.widthPixels
         val screenH = root.height.takeIf { it > 0 } ?: dm.heightPixels

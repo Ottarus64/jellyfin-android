@@ -39,6 +39,7 @@ import org.jellyfin.mobile.player.PlayerException
 import org.jellyfin.mobile.player.PlayerViewModel
 import org.jellyfin.mobile.player.interaction.PlayOptions
 import org.jellyfin.mobile.player.interaction.PlayerWebPreferences
+import org.jellyfin.mobile.player.source.itemDisplayName
 import org.jellyfin.mobile.player.ui.playermenuhelper.PlayerMenuHelper
 import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.utils.AndroidVersion
@@ -58,6 +59,7 @@ import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.MediaStream
 import org.koin.android.ext.android.inject
 import kotlin.math.max
+import kotlin.math.pow
 import androidx.media3.ui.R as Media3R
 
 @Suppress("TooManyFunctions")
@@ -135,8 +137,19 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             setIntroMode(viewModel.queueManager.isIntro(mediaSource))
 
             // Update title and player menus
-            toolbar.title = mediaSource.getName(requireContext())
+            // (Romeserver: im Intro schon der Titel des eigentlichen Videos – das Intro gehört dazu)
+            val main = if (introPlaying) viewModel.queueManager.introMainItem.value else null
+            toolbar.title = main?.let { itemDisplayName(requireContext(), it) } ?: mediaSource.getName(requireContext())
             playerMenus?.onQueueItemChanged(mediaSource, viewModel.queueManager.hasNext())
+            applyPlayerColors(main ?: mediaSource.item)
+        }
+        // Romeserver: Eintrag des eigentlichen Videos ist da → Titel oben (im Intro) und Farben (Dynamisch)
+        viewModel.queueManager.introMainItem.observe(this) { item ->
+            if (item == null || !introPlaying) return@observe
+            val name = itemDisplayName(requireContext(), item)
+            toolbar.title = name
+            showIntroTitle(name)
+            applyPlayerColors(item)
         }
 
         // Handle fragment arguments, extract playback options and start playback
@@ -225,8 +238,10 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             },
         )
 
-        // Romeserver: Farben der gewählten Theme-Farbe (von der Webseite gemeldet)
-        RomeserverTheme.applyToPlayer(playerBinding, playerControlsBinding)
+        // Romeserver: Farben der gewählten Theme-Farbe (von der Webseite gemeldet) bzw. der Player-Farbe
+        RomeserverTheme.applyToPlayer(playerBinding, playerControlsBinding, viewModel.queueManager.getCurrentMediaSourceOrNull()?.item)
+        // Romeserver: gemerkte Helligkeit – Steuerung gleich passend gedämpft
+        playerBinding.root.post { onWindowBrightnessChanged() }
 
         // Set controller timeout
         suppressControllerAutoHide(false)
@@ -328,7 +343,14 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         if (intro) {
             playerView.hideController()
             playerView.useController = false
+            // Titel des eigentlichen Videos gleich oben (sobald sein Eintrag da ist – meist schon jetzt)
+            viewModel.queueManager.introMainItem.value?.let { showIntroTitle(itemDisplayName(requireContext(), it)) }
         } else {
+            // Video beginnt: der Titel bleibt noch einen Moment stehen (wie beim Start eines Videos), dann weich weg
+            _playerBinding?.root?.let { root ->
+                root.removeCallbacks(hideIntroTitleAction)
+                root.postDelayed(hideIntroTitleAction, INTRO_TITLE_LINGER_MS)
+            }
             showIntroHint(false)
             introHandover = true
             loadingIndicator.isVisible = false
@@ -336,6 +358,68 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             playerView.useController = !inPip && !playerLockScreenHelper.isLocked
             playerView.hideController()
         }
+    }
+
+    private val hideIntroTitleAction = Runnable { showIntroTitle(null) }
+
+    /** Romeserver: Titel oben während des Intros (null: ausblenden) */
+    private fun showIntroTitle(name: String?) {
+        val binding = _playerBinding ?: return
+        val views = listOf(binding.introTitle, binding.introTopScrim)
+        if (name != null) {
+            binding.root.removeCallbacks(hideIntroTitleAction)
+            binding.introTitle.text = name
+        }
+        views.forEach { view ->
+            view.animate().cancel()
+            if (name != null) {
+                if (!view.isVisible) {
+                    view.alpha = 0f
+                    view.isVisible = true
+                }
+                view.animate().alpha(1f).setStartDelay(0).setDuration(INTRO_TITLE_FADE_MS).start()
+            } else if (view.isVisible) {
+                view.animate().alpha(0f).setStartDelay(0).setDuration(INTRO_TITLE_FADE_MS).withEndAction { view.isVisible = false }.start()
+            }
+        }
+    }
+
+    /** Romeserver: Player-Farbe für diesen Titel (Automatisch, Dynamisch oder fest) */
+    private fun applyPlayerColors(item: org.jellyfin.sdk.model.api.BaseItemDto?) {
+        val binding = _playerBinding ?: return
+        val controls = _playerControlsBinding ?: return
+        RomeserverTheme.applyToPlayer(binding, controls, item)
+    }
+
+    /**
+     * Romeserver: Helligkeit per Wischen heller als üblich → der Bildschirm wird insgesamt heller, auch die (weißen) Steuerelemente.
+     * Damit nur das Bild heller wirkt, werden Steuerung, Knöpfe und Hinweise im selben Maß abgedunkelt – sie bleiben so hell wie vorher.
+     */
+    private var baseBrightness = -1f
+
+    fun onWindowBrightnessChanged() {
+        val binding = _playerBinding ?: return
+        val activity = activity ?: return
+        if (baseBrightness < 0f) {
+            baseBrightness = runCatching {
+                android.provider.Settings.System.getInt(activity.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+            }.getOrDefault(0.5f).coerceIn(0.05f, 1f)
+        }
+        val cur = activity.window.attributes.screenBrightness
+        val k = if (cur < 0f || cur <= baseBrightness) 1f else (baseBrightness / cur).toDouble().pow(0.8).toFloat().coerceIn(0.38f, 1f)
+        val targets = listOf(playerControlsView, binding.skipSegmentButton, binding.introTitle, binding.introLabel, binding.playbackInfo, binding.unlockScreenButton)
+        targets.forEach { view -> dimView(view, k) }
+    }
+
+    private fun dimView(view: View, k: Float) {
+        if (k >= 0.995f) {
+            if (view.layerType != View.LAYER_TYPE_NONE) view.setLayerType(View.LAYER_TYPE_NONE, null)
+            return
+        }
+        val paint = android.graphics.Paint().apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setScale(k, k, k, 1f) })
+        }
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
     }
 
     /** Antippen während des Intros: Hinweis zeigen bzw. wieder ausblenden */
@@ -531,5 +615,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
     private companion object {
         const val INTRO_HINT_FADE_MS = 220L
+        const val INTRO_TITLE_FADE_MS = 320L
+        const val INTRO_TITLE_LINGER_MS = 2600L
     }
 }

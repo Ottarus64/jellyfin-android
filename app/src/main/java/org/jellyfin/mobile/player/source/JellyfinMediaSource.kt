@@ -157,40 +157,41 @@ sealed class JellyfinMediaSource(
     /**
      * Get the formatted name of the source.
      */
-    @Suppress("CyclomaticComplexMethod")
-    fun getName(context: Context): String {
-        return item?.let {
-            buildString {
-                val name = if (
-                    it.type in arrayOf(BaseItemKind.PROGRAM, BaseItemKind.RECORDING) &&
-                    (it.isSeries == true || !it.episodeTitle.isNullOrEmpty())
-                ) {
-                    it.episodeTitle
-                } else {
-                    it.name
-                }
-
-                val extraInfo = when (it.type) {
-                    BaseItemKind.TV_CHANNEL if !it.channelNumber.isNullOrEmpty() -> it.channelNumber
-                    BaseItemKind.EPISODE if it.parentIndexNumber == 0 -> context.getString(R.string.special_episode)
-                    in arrayOf(BaseItemKind.EPISODE, BaseItemKind.RECORDING) if it.indexNumber != null && it.parentIndexNumber != null ->
-                        "S${it.parentIndexNumber}:E${it.indexNumber}${it.indexNumberEnd?.let { n -> "-$n" } ?: ""}"
-                    else -> ""
-                }
-
-                listOf(it.seriesName, extraInfo, name)
-                    .filter { str -> !str.isNullOrEmpty() }
-                    .joinTo(this, separator = " - ")
-
-                if (it.type == BaseItemKind.MOVIE && it.productionYear != null) {
-                    append(" (${it.productionYear})")
-                } else if (it.premiereDate != null) {
-                    append(" (${it.premiereDate!!.year})")
-                }
-            }.ifEmpty { null }
-        } ?: sourceInfo.name.orEmpty()
-    }
+    fun getName(context: Context): String = item?.let { itemDisplayName(context, it) } ?: sourceInfo.name.orEmpty()
 }
+
+/**
+ * Romeserver: Anzeigename eines Eintrags (wie oben in der Player-Leiste) – auch für den Titel, der während des Intros oben steht.
+ */
+@Suppress("CyclomaticComplexMethod")
+fun itemDisplayName(context: Context, it: BaseItemDto): String? = buildString {
+    val name = if (
+        it.type in arrayOf(BaseItemKind.PROGRAM, BaseItemKind.RECORDING) &&
+        (it.isSeries == true || !it.episodeTitle.isNullOrEmpty())
+    ) {
+        it.episodeTitle
+    } else {
+        it.name
+    }
+
+    val extraInfo = when (it.type) {
+        BaseItemKind.TV_CHANNEL if !it.channelNumber.isNullOrEmpty() -> it.channelNumber
+        BaseItemKind.EPISODE if it.parentIndexNumber == 0 -> context.getString(R.string.special_episode)
+        in arrayOf(BaseItemKind.EPISODE, BaseItemKind.RECORDING) if it.indexNumber != null && it.parentIndexNumber != null ->
+            "S${it.parentIndexNumber}:E${it.indexNumber}${it.indexNumberEnd?.let { n -> "-$n" } ?: ""}"
+        else -> ""
+    }
+
+    listOf(it.seriesName, extraInfo, name)
+        .filter { str -> !str.isNullOrEmpty() }
+        .joinTo(this, separator = " - ")
+
+    if (it.type == BaseItemKind.MOVIE && it.productionYear != null) {
+        append(" (${it.productionYear})")
+    } else if (it.premiereDate != null) {
+        append(" (${it.premiereDate!!.year})")
+    }
+}.ifEmpty { null }
 
 data class PlaybackDetails(
     val startTime: Duration?,

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Romeserver: ablaufende Fläche im „Überspringen“-Knopf -->
+    <item name="rs_skip_progress" type="id" />
+</resources>

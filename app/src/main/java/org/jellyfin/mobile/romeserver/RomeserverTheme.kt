@@ -8,6 +8,7 @@ import android.graphics.drawable.RippleDrawable
 import org.jellyfin.mobile.databinding.ExoPlayerControlViewBinding
 import org.jellyfin.mobile.databinding.FragmentPlayerBinding
 import org.jellyfin.mobile.utils.dip
+import org.jellyfin.sdk.model.api.BaseItemDto
 
 /**
  * Romeserver: Theme-Farbe der Webseite (Terrakotta, Salbei, Stahlblau, Pflaume, Ocker) auch im Player.
@@ -29,11 +30,59 @@ object RomeserverTheme {
 
     @Volatile private var fill: Int = Color.parseColor(DEFAULT_FILL)
 
+    // Romeserver: Farbe nur für den Player – „auto“ (Theme der Webseite), „dyn“ (aus dem Titel) oder eine feste Theme-Farbe
+    private const val KEY_PLAYER_MODE = "player_mode"
+    private const val KEY_PLAYER_ACCENT = "player_accent"
+    private const val KEY_PLAYER_FILL = "player_fill"
+    @Volatile private var playerMode: String = "auto"
+    @Volatile private var playerFixed: Pair<Int, Int>? = null
+
+    /** im Player gerade verwendete Farben (je nach Einstellung und Titel) */
+    @Volatile private var curAccent: Int? = null
+    @Volatile private var curFill: Int? = null
+
     fun init(context: Context) {
         appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         accent = parse(prefs.getString(KEY_ACCENT, null)) ?: accent
         fill = parse(prefs.getString(KEY_FILL, null)) ?: fill
+        playerMode = prefs.getString(KEY_PLAYER_MODE, null) ?: "auto"
+        val pa = parse(prefs.getString(KEY_PLAYER_ACCENT, null))
+        val pf = parse(prefs.getString(KEY_PLAYER_FILL, null))
+        playerFixed = if (pa != null) pa to (pf ?: pa) else null
+    }
+
+    /** Von der Webseite (Einstellungen → Player-Farbe): mode = auto | dyn | fix (dann mit Farben #RRGGBB) */
+    fun updatePlayer(mode: String?, accentHex: String?, fillHex: String?) {
+        val m = when (mode) { "dyn", "fix" -> mode; else -> "auto" }
+        val a = parse(accentHex)
+        if (m == "fix" && a == null) return
+        playerMode = m
+        playerFixed = if (m == "fix" && a != null) a to (parse(fillHex) ?: a) else null
+        if (::appContext.isInitialized) {
+            appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_PLAYER_MODE, m)
+                .putString(KEY_PLAYER_ACCENT, if (m == "fix") accentHex else null)
+                .putString(KEY_PLAYER_FILL, if (m == "fix") fillHex ?: accentHex else null)
+                .apply()
+        }
+    }
+
+    /** Akzent im Player (Zeitleiste, Kapitel, Menüs) */
+    fun playerAccent(): Int = curAccent ?: accent
+
+    /** gefüllte Variante im Player (Überspringen) */
+    fun playerFill(): Int = curFill ?: fill
+
+    /** Farben für einen Titel auflösen (Dynamisch: aus seinen Bildern, sonst wie eingestellt) */
+    fun resolvePlayer(item: BaseItemDto?) {
+        val c = when (playerMode) {
+            "fix" -> playerFixed
+            "dyn" -> RsDynColor.forItem(item)
+            else -> null
+        }
+        curAccent = c?.first
+        curFill = c?.second
     }
 
     /** Von der Webseite: Akzent (Linien, Balken) und gefüllte Variante (Knöpfe), jeweils #RRGGBB */
@@ -56,19 +105,33 @@ object RomeserverTheme {
     /** gefüllte Variante (Knöpfe) */
     fun fill(): Int = fill
 
-    /** Farben im Player setzen (Zeitleiste, Ladeanzeige, Gesten-Balken, „Überspringen“) */
-    fun applyToPlayer(player: FragmentPlayerBinding, controls: ExoPlayerControlViewBinding) {
-        val accentList = ColorStateList.valueOf(accent)
-        controls.exoProgress.setPlayedColor(accent)
+    /** Farben im Player setzen (Zeitleiste, Ladeanzeige, Gesten-Balken, „Überspringen“) – für den gerade gespielten Titel */
+    fun applyToPlayer(player: FragmentPlayerBinding, controls: ExoPlayerControlViewBinding, item: BaseItemDto? = null) {
+        resolvePlayer(item)
+        val a = playerAccent()
+        val accentList = ColorStateList.valueOf(a)
+        controls.exoProgress.setPlayedColor(a)
         player.loadingIndicator.indeterminateTintList = accentList
         player.gestureOverlayProgress.progressTintList = accentList
         player.seekOverlayProgress.progressTintList = accentList
-        val pill = GradientDrawable().apply {
-            cornerRadius = player.root.resources.dip(PILL_RADIUS_DP).toFloat()
-            setColor(fill)
-        }
-        player.skipSegmentButton.background = RippleDrawable(ColorStateList.valueOf(RIPPLE), pill, null)
+        player.skipSegmentButton.background = skipBackground(player.root.resources, playerFill())
     }
+
+    /** „Überspringen“: Pille in der gefüllten Farbe; darüber eine hellere Fläche, die beim Ablaufen von rechts nach links schrumpft */
+    private fun skipBackground(res: android.content.res.Resources, fillColor: Int): RippleDrawable {
+        val r = res.dip(PILL_RADIUS_DP).toFloat()
+        val base = GradientDrawable().apply { cornerRadius = r; setColor(mix(fillColor, Color.BLACK, 0.38f)) }
+        val top = GradientDrawable().apply { cornerRadius = r; setColor(fillColor) }
+        val clip = android.graphics.drawable.ClipDrawable(top, android.view.Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL).apply { level = 10000 }
+        val layers = android.graphics.drawable.LayerDrawable(arrayOf(base, clip)).apply { setId(1, org.jellyfin.mobile.R.id.rs_skip_progress) }
+        return RippleDrawable(ColorStateList.valueOf(RIPPLE), layers, null)
+    }
+
+    private fun mix(c: Int, with: Int, t: Float): Int = Color.rgb(
+        (Color.red(c) * (1 - t) + Color.red(with) * t).toInt(),
+        (Color.green(c) * (1 - t) + Color.green(with) * t).toInt(),
+        (Color.blue(c) * (1 - t) + Color.blue(with) * t).toInt(),
+    )
 
     private fun parse(hex: String?): Int? = try {
         if (hex != null && Regex("^#[0-9A-Fa-f]{6}$").matches(hex)) Color.parseColor(hex) else null

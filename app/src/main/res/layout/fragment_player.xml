@@ -33,6 +33,17 @@
         android:importantForAccessibility="no"
         android:visibility="gone" />
 
+    <!-- Romeserver: während des Intros oben der Titel des eigentlichen Videos (wie in der Leiste des Players) -->
+    <View
+        android:id="@+id/intro_top_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="140dp"
+        android:layout_gravity="top"
+        android:alpha="0"
+        android:background="@drawable/rs_intro_top_scrim"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <FrameLayout
         android:id="@+id/player_overlay"
         android:layout_width="match_parent"
@@ -184,6 +195,26 @@
             android:textSize="15sp"
             android:visibility="gone"
             tools:alpha="1"
+            tools:visibility="visible" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/intro_title"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="60dp"
+            android:layout_marginEnd="24dp"
+            android:alpha="0"
+            android:ellipsize="end"
+            android:gravity="center_vertical|start"
+            android:maxLines="1"
+            android:shadowColor="#80000000"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:textAppearance="@style/RsPlayerTitle"
+            android:visibility="gone"
+            tools:alpha="1"
+            tools:text="Eine Serie - S1:E5 - Die lange Nacht (2021)"
             tools:visibility="visible" />
 
         <Button

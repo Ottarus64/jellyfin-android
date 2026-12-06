@@ -355,6 +355,7 @@ class PlayerGestureHelper(
 
                     swipeGestureValueTracker = (swipeGestureValueTracker + ratioChange).coerceIn(brightnessRange)
                     window.brightness = swipeGestureValueTracker
+                    fragment.onWindowBrightnessChanged()           // Romeserver: nur das Bild heller, Steuerung bleibt ruhig
                     if (appPreferences.exoPlayerRememberBrightness) {
                         appPreferences.exoPlayerBrightness = swipeGestureValueTracker
                     }

@@ -423,7 +423,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
         startPositions.zip(chapterMarkings).forEach { (pos, marking) ->
             // Romeserver: gesehene Kapitel in der Theme-Farbe
-            if (playbackPosition >= pos) marking.setColorInt(RomeserverTheme.accent()) else marking.setColor(R.color.playback_timebar_unplayed)
+            if (playbackPosition >= pos) marking.setColorInt(RomeserverTheme.playerAccent()) else marking.setColor(R.color.playback_timebar_unplayed)
         }
     }
 

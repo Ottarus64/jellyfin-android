@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.mobile.data.dao.DownloadDao
@@ -33,6 +34,7 @@ import org.jellyfin.sdk.api.client.extensions.systemApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.api.client.extensions.videosApi
 import org.jellyfin.sdk.api.operations.VideosApi
+import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaProtocol
 import org.jellyfin.sdk.model.api.MediaStream
@@ -63,6 +65,12 @@ class QueueManager(
     /** Romeserver: Vorspann-Videos (Kino-Modus „Intros“) am Anfang der Warteschlange. */
     private var introIds: Set<UUID> = emptySet()
 
+    /** Romeserver: das eigentliche Video hinter den Intros (sein Titel steht schon während des Intros oben) */
+    private var introMainId: UUID? = null
+    private val _introMainItem: MutableLiveData<BaseItemDto?> = MutableLiveData(null)
+    val introMainItem: LiveData<BaseItemDto?>
+        get() = _introMainItem
+
     /** Romeserver: während des Intros vorbereitetes nächstes Video */
     private var preResolved: Pair<UUID, Deferred<Result<RemoteJellyfinMediaSource>>>? = null
 
@@ -86,7 +94,17 @@ class QueueManager(
         currentQueueIndex = playOptions.startIndex
         preResolved = null
         resetPlaybackFallback()
+        introMainId = null
+        _introMainItem.value = null
         introIds = if (playOptions.playFromDownloads == true) emptySet() else detectIntros(playOptions)
+        // Romeserver: Eintrag des eigentlichen Videos still holen – sein Titel steht dann schon während des Intros oben
+        introMainId?.let { mainId ->
+            viewModel.viewModelScope.launch(Dispatchers.IO) {
+                runCatching { apiClient.userLibraryApi.getItem(itemId = mainId).content }.getOrNull()?.let { item ->
+                    if (introMainId == mainId) _introMainItem.postValue(item)
+                }
+            }
+        }
 
         val itemId = when {
             currentQueue.isNotEmpty() -> currentQueue[currentQueueIndex]
@@ -151,6 +169,7 @@ class QueueManager(
                     }.getOrNull() ?: break
                     val before = currentQueue.subList(0, main)
                     if (intros.isNotEmpty() && (intros.size == main || intros.any { it.id in before })) {
+                        introMainId = currentQueue[main]
                         return@withContext before.toSet()
                     }
                 }

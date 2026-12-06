@@ -91,6 +91,12 @@ class NativeInterface(private val context: Context) : KoinComponent {
         RomeserverTheme.update(accent, fill)
     }
 
+    /** Romeserver: Farbe nur für den Player – mode = auto | dyn | fix (fix: mit Farben #RRGGBB) */
+    @JavascriptInterface
+    fun romeserverPlayerColor(mode: String?, accent: String?, fill: String?) {
+        RomeserverTheme.updatePlayer(mode, accent, fill)
+    }
+
     // ---- Romeserver: Heimnetz/Tailscale (Einstellungen „Verbindung“ und Offline-Seite) ----
     @JavascriptInterface
     fun romeserverConnGet(): String = RsBridge.statusJson().toString()
