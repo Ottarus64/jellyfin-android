@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.ApiClientController
+import org.jellyfin.mobile.romeserver.net.RsConnection
 import org.jellyfin.mobile.setup.ConnectionHelper
 import org.jellyfin.mobile.ui.state.CheckUrlState
 import org.jellyfin.mobile.ui.state.ServerSelectionMode
@@ -92,20 +93,24 @@ fun ServerSelection(
     LaunchedEffect(Unit) {
         val server = apiClientController.loadSavedServer()
         if (server != null) {
-            hostname = server.hostname
+            hostname = shownAddress(server.hostname)
         }
     }
 
     LaunchedEffect(Unit) {
         // Suggest saved servers
-        apiClientController.loadPreviouslyUsedServers().mapTo(serverSuggestions) { server ->
-            ServerSuggestion(
-                type = ServerSuggestion.Type.SAVED,
-                name = server.hostname,
-                address = server.hostname,
-                timestamp = server.lastUsedTimestamp,
-            )
-        }
+        apiClientController.loadPreviouslyUsedServers()
+            .map { server -> server to shownAddress(server.hostname) }
+            .filter { (_, address) -> address.isNotBlank() }
+            .distinctBy { (_, address) -> address.trimEnd('/').lowercase() }
+            .mapTo(serverSuggestions) { (server, address) ->
+                ServerSuggestion(
+                    type = ServerSuggestion.Type.SAVED,
+                    name = address,
+                    address = address,
+                    timestamp = server.lastUsedTimestamp,
+                )
+            }
 
         // Prepend discovered servers to suggestions
         try {
@@ -438,4 +443,13 @@ private fun ServerDiscoveryItem(
             tint = RsUi.TextFaint,
         )
     }
+}
+
+/**
+ * Romeserver: Die App spricht intern über ihren Vermittler (http://127.0.0.1:48096) – diese Adresse sagt niemandem etwas
+ * und funktioniert auf keinem anderen Gerät. Gezeigt wird stattdessen die eingerichtete Server-Adresse (Heimnetz, sonst Tailscale).
+ */
+private fun shownAddress(hostname: String): String = when {
+    RsConnection.isProxy(hostname) -> runCatching { RsConnection.localAddress ?: RsConnection.tailscaleAddress }.getOrNull().orEmpty()
+    else -> hostname
 }
