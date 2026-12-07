@@ -43,6 +43,7 @@ import org.jellyfin.mobile.player.interaction.PlayerWebPreferences
 import org.jellyfin.mobile.player.source.itemDisplayName
 import org.jellyfin.mobile.player.ui.playermenuhelper.PlayerMenuHelper
 import org.jellyfin.mobile.romeserver.RomeserverTheme
+import org.jellyfin.mobile.romeserver.RsSubStyle
 import org.jellyfin.mobile.utils.AndroidVersion
 import org.jellyfin.mobile.utils.BackPressInterceptor
 import org.jellyfin.mobile.utils.Constants
@@ -256,6 +257,9 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
                 addView(AssSubtitleView(this.context, assHandler))
             }
         }
+
+        // Romeserver: Untertitel-Stil aus den Einstellungen
+        playerView.subtitleView?.let { RsSubStyle.apply(it) }
 
         playerLockScreenHelper = PlayerLockScreenHelper(this, playerBinding, orientationListener)
         playerGestureHelper = PlayerGestureHelper(this, playerBinding, playerLockScreenHelper)

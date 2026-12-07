@@ -23,6 +23,7 @@ import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.romeserver.RsBarBg
 import org.jellyfin.mobile.romeserver.RsEdge
+import org.jellyfin.mobile.romeserver.RsSubStyle
 import org.jellyfin.mobile.romeserver.RsUpdater
 import org.jellyfin.mobile.romeserver.RsLangConductor
 import org.jellyfin.mobile.romeserver.SplashHandoff
@@ -105,6 +106,10 @@ class NativeInterface(private val context: Context) : KoinComponent {
     /** Romeserver: Webseite bis unter die Statusleiste (sie hält selbst Abstand) – Antwort: Höhe der Leiste in CSS-Pixeln */
     @JavascriptInterface
     fun romeserverEdge(on: Boolean): String = RsEdge.enable(on)
+
+    /** Romeserver: Untertitel-Stil aus den Einstellungen (JSON; leer = Stil des Systems) – gilt ab dem nächsten Abspielen */
+    @JavascriptInterface
+    fun romeserverSubStyle(json: String?) = RsSubStyle.save(context, json)
 
     /** Romeserver: Farbstimmung eines Titels (wie auf der Detailseite) für den Player – ids durch Komma, Farben #RRGGBB */
     @JavascriptInterface

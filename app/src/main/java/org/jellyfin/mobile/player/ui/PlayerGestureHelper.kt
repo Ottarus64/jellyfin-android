@@ -27,6 +27,10 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 class PlayerGestureHelper(
     private val fragment: PlayerFragment,
@@ -339,10 +343,12 @@ class PlayerGestureHelper(
                     val window = fragment.requireActivity().window
                     val brightnessRange = BRIGHTNESS_OVERRIDE_OFF..BRIGHTNESS_OVERRIDE_FULL
 
-                    // Initialize on first swipe
+                    // Romeserver: gewischt wird auf der Kurve, wie das Auge Helligkeit wahrnimmt (wie der Regler von Android).
+                    // Der Wert für das Fenster ist dagegen linear (Lichtmenge) – vorher lief das Wischen linear, und ab der
+                    // Hälfte war kaum noch ein Unterschied zu sehen (0,5 linear wirkt schon fast voll hell).
                     if (swipeGestureValueTracker == -1f) {
                         val brightness = window.brightness
-                        swipeGestureValueTracker = when (brightness) {
+                        val linear = when (brightness) {
                             in brightnessRange -> brightness
                             else -> {
                                 Settings.System.getFloat(
@@ -351,13 +357,15 @@ class PlayerGestureHelper(
                                 ) / Constants.SCREEN_BRIGHTNESS_MAX
                             }
                         }
+                        swipeGestureValueTracker = linearToPerceived(linear.coerceIn(brightnessRange))
                     }
 
                     swipeGestureValueTracker = (swipeGestureValueTracker + ratioChange).coerceIn(brightnessRange)
-                    window.brightness = swipeGestureValueTracker
+                    val linearBrightness = perceivedToLinear(swipeGestureValueTracker)
+                    window.brightness = linearBrightness
                     fragment.onWindowBrightnessChanged()           // Romeserver: nur das Bild heller, Steuerung bleibt ruhig
                     if (appPreferences.exoPlayerRememberBrightness) {
-                        appPreferences.exoPlayerBrightness = swipeGestureValueTracker
+                        appPreferences.exoPlayerBrightness = linearBrightness
                     }
 
                     gestureIndicatorOverlayImage.setImageResource(R.drawable.ic_brightness_white_24dp)
@@ -467,6 +475,27 @@ class PlayerGestureHelper(
         }
     }
 
+    /**
+     * Romeserver: Umrechnung wie Androids eigener Helligkeitsregler (BrightnessUtils, HLG-Kurve):
+     * wahrgenommen 0…1 ↔ linear 0…1. Halbe Reglerstellung ≈ 8 % Lichtmenge, wie in den Systemeinstellungen.
+     */
+    private fun perceivedToLinear(v: Float): Float {
+        val x = v.coerceIn(0f, 1f)
+        val r = if (x <= HLG_R) (x / HLG_R).pow(2) else exp((x - HLG_C) / HLG_A) + HLG_B
+        return (r / HLG_MAX).coerceIn(0f, 1f)
+    }
+
+    private fun linearToPerceived(v: Float): Float {
+        val n = v.coerceIn(0f, 1f) * HLG_MAX
+        val r = if (n <= 1f) HLG_R * sqrt(n) else HLG_A * ln(n - HLG_B) + HLG_C
+        return r.coerceIn(0f, 1f)
+    }
+
     private companion object {
+        const val HLG_R = 0.5f
+        const val HLG_A = 0.17883277f
+        const val HLG_B = 0.28466892f
+        const val HLG_C = 0.55991073f
+        const val HLG_MAX = 12f
     }
 }
