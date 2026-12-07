@@ -22,6 +22,7 @@ import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.romeserver.RomeserverTheme
 import org.jellyfin.mobile.romeserver.RsBarBg
+import org.jellyfin.mobile.romeserver.RsEdge
 import org.jellyfin.mobile.romeserver.RsUpdater
 import org.jellyfin.mobile.romeserver.RsLangConductor
 import org.jellyfin.mobile.romeserver.SplashHandoff
@@ -100,6 +101,10 @@ class NativeInterface(private val context: Context) : KoinComponent {
         val act = context as? Activity ?: return
         RsBarBg.set(act, hex)
     }
+
+    /** Romeserver: Webseite bis unter die Statusleiste (sie hält selbst Abstand) – Antwort: Höhe der Leiste in CSS-Pixeln */
+    @JavascriptInterface
+    fun romeserverEdge(on: Boolean): String = RsEdge.enable(on)
 
     /** Romeserver: Farbstimmung eines Titels (wie auf der Detailseite) für den Player – ids durch Komma, Farben #RRGGBB */
     @JavascriptInterface

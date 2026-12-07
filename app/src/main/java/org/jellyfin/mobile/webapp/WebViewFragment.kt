@@ -2,6 +2,7 @@ package org.jellyfin.mobile.webapp
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
@@ -39,6 +40,7 @@ import org.jellyfin.mobile.bridge.NativeInterface
 import org.jellyfin.mobile.bridge.NativePlayer
 import org.jellyfin.mobile.data.entity.ServerEntity
 import org.jellyfin.mobile.databinding.FragmentWebviewBinding
+import org.jellyfin.mobile.romeserver.RsEdge
 import org.jellyfin.mobile.romeserver.SplashHandoff
 import org.jellyfin.mobile.romeserver.net.RsBridge
 import org.jellyfin.mobile.romeserver.net.RsConnection
@@ -48,7 +50,6 @@ import org.jellyfin.mobile.utils.BackPressInterceptor
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.Constants.FRAGMENT_WEB_VIEW_EXTRA_SERVER
 import org.jellyfin.mobile.utils.applyDefault
-import org.jellyfin.mobile.utils.applyWindowInsetsAsMargins
 import org.jellyfin.mobile.utils.dip
 import org.jellyfin.mobile.utils.extensions.getParcelableCompat
 import org.jellyfin.mobile.utils.extensions.replaceFragment
@@ -135,6 +136,11 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
                 handleError()
             }
 
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                RsEdge.reset(view)
+            }
+
             // Romeserver: Android beendet den Inhalt der WebView im Hintergrund manchmal (Speicher knapp). Ohne Behandlung
             // beendet sich dann die ganze App, oder sie kommt mit einer toten, leeren Seite zurück. Jetzt: frische WebView,
             // die Seite lädt neu (mit unserer Ladeanimation).
@@ -158,8 +164,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         super.onViewCreated(view, savedInstanceState)
         val webView = webViewBinding!!.webView
 
-        // Apply window insets
-        webView.applyWindowInsetsAsMargins()
+        // Apply window insets (Romeserver: auf Wunsch der Webseite bis unter die Statusleiste, siehe RsEdge)
+        RsEdge.install(webView)
 
         // Setup exclusion rects for gestures
         if (AndroidVersion.isAtLeastQ) {
