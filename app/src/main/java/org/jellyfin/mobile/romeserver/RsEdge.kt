@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.romeserver
 
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.core.view.ViewCompat
@@ -17,10 +18,12 @@ import java.util.Locale
  * Server, ältere Webseite), geht es zurück auf den alten Stand – nichts kann unter der Uhr verschwinden.
  */
 object RsEdge {
+    private const val RACE_MS = 2_500L
     @Volatile var on = false
         private set
 
     @Volatile private var topPx = 0
+    @Volatile private var enabledAt = 0L
     private var webRef: WeakReference<WebView>? = null
 
     fun install(webView: WebView) {
@@ -51,6 +54,7 @@ object RsEdge {
     /** Von der Webseite (JS-Thread): an/aus. Antwort: Höhe der Statusleiste in CSS-Pixeln */
     fun enable(want: Boolean): String {
         val v = webRef?.get() ?: return "0"
+        if (want) enabledAt = SystemClock.uptimeMillis()
         if (on != want) {
             on = want
             v.post { ViewCompat.requestApplyInsets(v) }
@@ -61,6 +65,8 @@ object RsEdge {
     /** Neue Seite lädt: zurück auf „zwischen den Leisten“, bis sie sich wieder meldet */
     fun reset(v: WebView) {
         if (!on) return
+        // Die Meldung der neuen Seite kann vor diesem Rückruf ankommen (er läuft verzögert) – dann nicht wieder zurücksetzen
+        if (SystemClock.uptimeMillis() - enabledAt < RACE_MS) return
         on = false
         v.post { ViewCompat.requestApplyInsets(v) }
     }
