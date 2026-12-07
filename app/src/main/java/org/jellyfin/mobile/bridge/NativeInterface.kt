@@ -1,6 +1,7 @@
 package org.jellyfin.mobile.bridge
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.session.PlaybackState
@@ -20,6 +21,7 @@ import org.jellyfin.mobile.events.ActivityEvent
 import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.romeserver.RomeserverTheme
+import org.jellyfin.mobile.romeserver.RsBarBg
 import org.jellyfin.mobile.romeserver.RsUpdater
 import org.jellyfin.mobile.romeserver.RsLangConductor
 import org.jellyfin.mobile.romeserver.SplashHandoff
@@ -90,6 +92,13 @@ class NativeInterface(private val context: Context) : KoinComponent {
     @JavascriptInterface
     fun romeserverTheme(accent: String?, fill: String?) {
         RomeserverTheme.update(accent, fill)
+    }
+
+    /** Romeserver: Grundfarbe der Webseite (#RRGGBB) – auch hinter Status- und Navigationsleiste (Themes, „Überall farbig“) */
+    @JavascriptInterface
+    fun romeserverBarBg(hex: String?) {
+        val act = context as? Activity ?: return
+        RsBarBg.set(act, hex)
     }
 
     /** Romeserver: Farbstimmung eines Titels (wie auf der Detailseite) für den Player – ids durch Komma, Farben #RRGGBB */
