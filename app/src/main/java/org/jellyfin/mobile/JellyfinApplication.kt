@@ -31,6 +31,7 @@ class JellyfinApplication : Application() {
 
         // Romeserver: Heimnetz/Tailscale-Wechsel (Vermittler startet, wenn eingerichtet)
         RsProxy.storageDir = java.io.File(filesDir, "rs-extras") // Kopie der Romeserver-Erweiterung
+        RsProxy.imageDir = java.io.File(cacheDir, "rs-img") // Bilder (Poster, Hintergründe, Logos) dauerhaft in der App
         RsConnection.init(this)
 
         startKoin {

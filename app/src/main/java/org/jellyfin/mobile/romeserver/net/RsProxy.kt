@@ -234,6 +234,7 @@ object RsProxy {
         if (req.target.startsWith("/__romeserver/")) return serveInternal(req, output)
         if (isApiTarget(req.target)) return serveApi(req, body, output)
         if (req.method == "GET" || req.method == "HEAD") EXTRAS_RX.find(req.target)?.let { m -> return serveExtras(req, m.groupValues[1].lowercase(Locale.ROOT), output) }
+        if (req.method == "GET" && imageDir != null && body == Body.None && IMG_RX.containsMatchIn(req.target)) serveImage(req, output)?.let { return it }
 
         var attempt = 0
         while (true) {
@@ -465,6 +466,97 @@ object RsProxy {
         if (req.method != "HEAD") output.write(bytes)
         output.flush()
         return keepAlive
+    }
+
+    // ---- Romeserver: Bilder dauerhaft in der App ----
+    // Bilder mit Kennung (…/Items/<id>/Images/<Art>?…&tag=…) ändern sich nie – eine neue Fassung hat eine neue Kennung, also eine
+    // neue Adresse. Der Zwischenspeicher der WebView ist klein (Poster, Hintergründe und Logos verdrängen sich nach kurzer Zeit
+    // gegenseitig); deshalb behält die App sie selbst: einmal vom Server, danach sofort von hier – auch nach Tagen, nach einem
+    // Neustart oder ohne Netz. Gehalten werden bis zu IMG_MAX_BYTES (die am längsten nicht gebrauchten fallen zuerst weg).
+    private val IMG_RX = Regex("^/(?:[^?#]*/)?Items/[0-9a-fA-F-]{32,36}/Images/[A-Za-z]+(?:/\\d+)?(?:/[^?#]*)?\\?(?:[^#]*&)?tag=[^&#]+", RegexOption.IGNORE_CASE)
+    private const val IMG_MAX_BYTES = 600L * 1024 * 1024
+    private const val IMG_KEEP_BYTES = 450L * 1024 * 1024
+    private const val IMG_MAX_ONE = 12 * 1024 * 1024
+    private val IMG_TYPES = mapOf("jpg" to "image/jpeg", "png" to "image/png", "webp" to "image/webp", "gif" to "image/gif", "svg" to "image/svg+xml", "avif" to "image/avif")
+    private val imgStores = AtomicInteger()
+    private val imgTrim = Executors.newSingleThreadExecutor { r -> Thread(r, "rs-img-trim").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+
+    /** Ablage für die Bilder (JellyfinApplication setzt sie; im Cache-Ordner – Android darf ihn bei Platzmangel leeren) */
+    @Volatile var imageDir: File? = null
+
+    /** null = nicht zuständig (normal weiterreichen); sonst: Verbindung offen halten? */
+    private fun serveImage(req: Req, output: OutputStream): Boolean? {
+        val dir = imageDir ?: return null
+        val key = sha256Hex(req.target.toByteArray(Charsets.UTF_8)).take(40)
+        IMG_TYPES.keys.forEach { ext ->
+            val f = File(dir, "$key.$ext")
+            if (f.isFile) {
+                val bytes = try { f.readBytes() } catch (e: IOException) { null }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    runCatching { f.setLastModified(System.currentTimeMillis()) }
+                    return writeImage(req, IMG_TYPES.getValue(ext), bytes, output)
+                }
+            }
+        }
+        val base = RsConnection.awaitUpstream(UPSTREAM_WAIT_MS) ?: return null
+        var wrote = false
+        return try {
+            client.newCall(buildUpstream(req, base, Body.None)).execute().use { response ->
+                val type = response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+                val ext = IMG_TYPES.entries.firstOrNull { it.value == type }?.key
+                val len = response.body?.contentLength() ?: -1L
+                if (response.code != 200 || type == null || ext == null || len > IMG_MAX_ONE) {
+                    wrote = true
+                    return@use writeResponse(req, response, base, output)
+                }
+                val bytes = response.body?.bytes() ?: ByteArray(0)       // (ganz gelesen, bevor etwas an die Webseite geht)
+                if (bytes.isNotEmpty() && bytes.size <= IMG_MAX_ONE) keepImage(dir, "$key.$ext", bytes)
+                wrote = true
+                writeImage(req, type, bytes, output)
+            }
+        } catch (e: IOException) {
+            Timber.i("Romeserver: Bild %s nicht geladen (%s)", req.target.take(80), e.javaClass.simpleName)
+            RsConnection.reportFailure(base)
+            if (wrote) throw e
+            null // noch nichts geschrieben → normal weiter: neu prüfen, auf dem neuen Weg wiederholen
+        }
+    }
+
+    private fun writeImage(req: Req, type: String, bytes: ByteArray, output: OutputStream): Boolean {
+        val keepAlive = !req.wantsClose
+        val head = "HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\n" +
+            "Cache-Control: public, max-age=31536000, immutable\r\nAccess-Control-Allow-Origin: *\r\n" +
+            (if (keepAlive) "Connection: keep-alive\r\n" else "Connection: close\r\n") + "\r\n"
+        output.write(head.toByteArray(Charsets.ISO_8859_1))
+        output.write(bytes)
+        output.flush()
+        return keepAlive
+    }
+
+    private fun keepImage(dir: File, name: String, bytes: ByteArray) {
+        try {
+            dir.mkdirs()
+            val tmp = File(dir, "$name.${Thread.currentThread().id}.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(File(dir, name))) tmp.delete()
+        } catch (e: IOException) {
+            Timber.i("Romeserver: Bild nicht gespeichert (%s)", e.javaClass.simpleName)
+            return
+        }
+        if (imgStores.incrementAndGet() % 40 == 1) imgTrim.execute { trimImages(dir) }
+    }
+
+    private fun trimImages(dir: File) {
+        val files = dir.listFiles() ?: return
+        val now = System.currentTimeMillis()
+        files.filter { it.name.endsWith(".tmp") && now - it.lastModified() > 60_000 }.forEach { it.delete() }
+        var total = files.sumOf { it.length() }
+        if (total <= IMG_MAX_BYTES) return
+        for (f in files.sortedBy { it.lastModified() }) {
+            if (total <= IMG_KEEP_BYTES) break
+            val l = f.length()
+            if (f.delete()) total -= l
+        }
     }
 
     private fun sha256Hex(bytes: ByteArray): String =

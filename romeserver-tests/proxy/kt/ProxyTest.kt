@@ -71,6 +71,7 @@ fun upstream(port: Int, name: String, id: String = "srv1"): HttpServer {
                 } else send(200, BIG)
             }
             "/" -> send(200, "<html>web $name</html>".toByteArray(), "text/html")
+            "/Items/0123456789abcdef0123456789abcdef/Images/Primary" -> { IMG_HITS.incrementAndGet(); send(200, ("bild-$name-" + ex.requestURI.query).toByteArray(), "image/jpeg") }
             else -> send(404, "nicht da".toByteArray())
         }
     }
@@ -165,8 +166,11 @@ fun waitFor(ms: Long, cond: () -> Boolean): Boolean {
 
 fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
+val IMG_HITS = java.util.concurrent.atomic.AtomicInteger()
+
 fun main() {
     val pA = 18091; val pB = 18092
+    RsProxy.imageDir = java.nio.file.Files.createTempDirectory("rs-img").toFile()
     var a = upstream(pA, "A")
     val b = upstream(pB, "B")
     val prefs = MemPrefs()
@@ -191,6 +195,14 @@ fun main() {
     val rg = get("/range", headers = mapOf("Range" to "bytes=1000-1999")); check("Teilbereich 206", rg.code == 206 && rg.body.contentEquals(BIG.copyOfRange(1000, 2000)) && rg.headers["Content-Range"]?.first() == "bytes 1000-1999/${BIG.size}", "${rg.code} ${rg.headers} ${rg.body.size} B")
     val nf = get("/gibtsnicht"); check("404 durchgereicht", nf.code == 404 && String(nf.body) == "nicht da", nf.code)
     val head = get("/big", "HEAD"); check("HEAD ohne Inhalt", head.code == 200 && head.body.isEmpty(), head.body.size)
+
+    println("2b. Bilder dauerhaft in der App")
+    val ip = "/Items/0123456789abcdef0123456789abcdef/Images/Primary?fillHeight=300&tag=abc"
+    val i1 = get(ip); val i2 = get(ip)
+    check("Bild vom Server, dann aus der App", i1.code == 200 && String(i1.body) == "bild-A-fillHeight=300&tag=abc" && i2.body.contentEquals(i1.body) && IMG_HITS.get() == 1, "${i1.code} ${String(i1.body)} / Server-Anfragen ${IMG_HITS.get()}")
+    check("Bild: lange gültig", i2.headers["Cache-Control"]?.first()?.contains("immutable") == true && i2.headers["Content-Type"]?.first() == "image/jpeg", i2.headers)
+    val i3 = get("/Items/0123456789abcdef0123456789abcdef/Images/Primary?fillHeight=300"); val i4 = get("/Items/0123456789abcdef0123456789abcdef/Images/Primary?fillHeight=300")
+    check("ohne Kennung (tag) nicht behalten", i4.code == 200 && IMG_HITS.get() == 3, "Server-Anfragen ${IMG_HITS.get()}")
 
     println("3. Mehrere Anfragen auf einer Verbindung (keep-alive)")
     Socket("127.0.0.1", RsConnection.PROXY_PORT).use { s ->
