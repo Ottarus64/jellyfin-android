@@ -22,6 +22,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
@@ -49,30 +55,50 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalSharedTransitionApi::class)
 @androidx.compose.runtime.Composable
 fun App(st: AppState) {
+    // jede Seite behält ihren Zustand (Scrollstelle, Reihen), solange sie im Verlauf ist – zurück ist genau wie vorher
+    val holder = rememberSaveableStateHolder()
+    val known = remember { HashSet<String>() }
+    LaunchedEffect(st) {
+        snapshotFlow { st.stack.map { it.key } }.collect { keys ->
+            val gone = known.filter { it !in keys }
+            known.clear(); known.addAll(keys)
+            if (gone.isNotEmpty()) launch {
+                delay(900)                       // erst nach dem Wegblenden vergessen
+                gone.forEach { k -> if (st.stack.none { it.key == k }) holder.removeState(k) }
+            }
+        }
+    }
     CompositionLocalProvider(LocalPal provides RsPal) {
+        // zuerst: Blätter/Menüs auf den Seiten melden sich später an und haben damit Vorrang beim Zurück
+        BackHandler(enabled = st.stack.size > 1) { st.pop() }
         Box(Modifier.fillMaxSize().background(RsPal.bg)) {
             SharedTransitionLayout {
-                AnimatedContent(
-                    targetState = st.top,
-                    contentKey = { it.key },
-                    transitionSpec = {
-                        if (st.forward) {
-                            (fadeIn(tween(220, easing = LinearOutSlowInEasing)) + scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.985f)) togetherWith
-                                fadeOut(tween(160))
-                        } else {
-                            fadeIn(tween(200)) togetherWith (fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 0.985f))
+                CompositionLocalProvider(LocalSts provides this@SharedTransitionLayout) {
+                    AnimatedContent(
+                        targetState = st.top,
+                        contentKey = { it.key },
+                        transitionSpec = {
+                            if (st.forward) {
+                                (fadeIn(tween(220, easing = LinearOutSlowInEasing)) + scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.985f)) togetherWith
+                                    fadeOut(tween(160))
+                            } else {
+                                fadeIn(tween(200)) togetherWith (fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 0.985f))
+                            }
+                        },
+                        label = "nav",
+                    ) { s ->
+                        CompositionLocalProvider(LocalAvs provides this@AnimatedContent) {
+                            holder.SaveableStateProvider(s.key) {
+                                when (s) {
+                                    is Screen.Login -> LoginScreen(st)
+                                    is Screen.Home -> HomeScreen(st)
+                                    is Screen.Detail -> DetailScreen(st, s)
+                                }
+                            }
                         }
-                    },
-                    label = "nav",
-                ) { s ->
-                    when (s) {
-                        is Screen.Login -> LoginScreen(st)
-                        is Screen.Home -> HomeScreen(st, this@SharedTransitionLayout, this@AnimatedContent)
-                        is Screen.Detail -> DetailScreen(st, s, this@SharedTransitionLayout, this@AnimatedContent)
                     }
                 }
             }
         }
-        BackHandler(enabled = st.stack.size > 1) { st.pop() }
     }
 }

@@ -35,7 +35,47 @@ data class UserData(
     @SerialName("Played") val played: Boolean = false,
     @SerialName("IsFavorite") val isFavorite: Boolean = false,
     @SerialName("UnplayedItemCount") val unplayedCount: Int? = null,
+    /** Merkliste (wie im Web/KefinTweaks: „Gefällt mir“) */
+    @SerialName("Likes") val likes: Boolean? = null,
 )
+
+@Serializable
+data class NameId(@SerialName("Name") val name: String = "", @SerialName("Id") val id: String? = null)
+
+@Serializable
+data class UrlDto(@SerialName("Url") val url: String = "", @SerialName("Name") val name: String? = null)
+
+@Serializable
+data class Person(
+    @SerialName("Name") val name: String = "",
+    @SerialName("Id") val id: String = "",
+    @SerialName("Role") val role: String? = null,
+    @SerialName("Type") val type: String? = null,
+    @SerialName("PrimaryImageTag") val imageTag: String? = null,
+)
+
+@Serializable
+data class Stream(
+    @SerialName("Type") val type: String = "",
+    @SerialName("Index") val index: Int = -1,
+    @SerialName("Language") val language: String? = null,
+    @SerialName("DisplayTitle") val displayTitle: String? = null,
+    @SerialName("Title") val title: String? = null,
+    @SerialName("Codec") val codec: String? = null,
+    @SerialName("Channels") val channels: Int? = null,
+    @SerialName("Width") val width: Int? = null,
+    @SerialName("Height") val height: Int? = null,
+    @SerialName("Profile") val profile: String? = null,
+    @SerialName("RealFrameRate") val frameRate: Double? = null,
+    @SerialName("VideoRange") val videoRange: String? = null,
+    @SerialName("VideoRangeType") val videoRangeType: String? = null,
+    @SerialName("IsDefault") val isDefault: Boolean = false,
+    @SerialName("IsForced") val isForced: Boolean = false,
+    @SerialName("IsExternal") val isExternal: Boolean = false,
+)
+
+@Serializable
+data class StatsDto(@SerialName("size") val size: Long = 0)
 
 @Serializable
 data class MediaSource(
@@ -45,6 +85,9 @@ data class MediaSource(
     @SerialName("SupportsDirectPlay") val supportsDirectPlay: Boolean = false,
     @SerialName("SupportsDirectStream") val supportsDirectStream: Boolean = false,
     @SerialName("TranscodingUrl") val transcodingUrl: String? = null,
+    @SerialName("Bitrate") val bitrate: Long? = null,
+    @SerialName("DefaultAudioStreamIndex") val defaultAudio: Int? = null,
+    @SerialName("MediaStreams") val streams: List<Stream> = emptyList(),
 )
 
 @Serializable
@@ -81,6 +124,16 @@ data class Item(
     @SerialName("ImageBlurHashes") val blurHashes: Map<String, Map<String, String>> = emptyMap(),
     @SerialName("UserData") val userData: UserData? = null,
     @SerialName("MediaSources") val mediaSources: List<MediaSource> = emptyList(),
+    @SerialName("MediaStreams") val mediaStreams: List<Stream> = emptyList(),
+    @SerialName("SeasonName") val seasonName: String? = null,
+    @SerialName("PremiereDate") val premiereDate: String? = null,
+    @SerialName("ProviderIds") val providerIds: Map<String, String> = emptyMap(),
+    @SerialName("Studios") val studios: List<NameId> = emptyList(),
+    @SerialName("People") val people: List<Person> = emptyList(),
+    @SerialName("AirDays") val airDays: List<String> = emptyList(),
+    @SerialName("AirTime") val airTime: String? = null,
+    @SerialName("LocalTrailerCount") val localTrailerCount: Int? = null,
+    @SerialName("RemoteTrailers") val remoteTrailers: List<UrlDto> = emptyList(),
 ) {
     val isSeries get() = type == "Series"
     val isEpisode get() = type == "Episode"
@@ -254,7 +307,19 @@ class Api(val session: Session) {
     suspend fun episodes(seriesId: String, seasonId: String) = items("/Shows/$seriesId/Episodes", mapOf("UserId" to uid, "SeasonId" to seasonId,
         "Fields" to "$FIELDS,MediaSources", "EnableImageTypes" to IMG))
 
+    /** alle Folgen aller Staffeln in einem Zug (für die Folgen-Reihe) */
+    suspend fun allEpisodes(seriesId: String) = items("/Shows/$seriesId/Episodes", mapOf("UserId" to uid, "Fields" to FIELDS, "EnableImageTypes" to IMG, "ImageTypeLimit" to 1))
+    suspend fun similar(id: String) = items("/Items/$id/Similar", mapOf("UserId" to uid, "Limit" to 14, "Fields" to FIELDS, "EnableImageTypes" to IMG, "ImageTypeLimit" to 1))
+    suspend fun localTrailers(id: String) = items("/Users/$uid/Items/$id/LocalTrailers", emptyMap())
+    suspend fun randomEpisode(parentId: String): Item? = items("/Users/$uid/Items", mapOf("ParentId" to parentId, "Recursive" to true, "IncludeItemTypes" to "Episode",
+        "SortBy" to "Random", "Limit" to 1, "Fields" to FIELDS)).firstOrNull()
+    /** Größe auf dem Server (Jellyfin Enhanced, wie im Web) – bei Serien die aller Folgen */
+    suspend fun itemSize(id: String): Long = json.decodeFromString(StatsDto.serializer(), call("GET", "/JellyfinEnhanced/item-stats/$uid/$id")).size
+
     suspend fun setPlayed(id: String, played: Boolean) { call(if (played) "POST" else "DELETE", "/Users/$uid/PlayedItems/$id") }
+    suspend fun setLikes(id: String, on: Boolean) {
+        if (on) call("POST", "/Users/$uid/Items/$id/Rating", mapOf("likes" to true)) else call("DELETE", "/Users/$uid/Items/$id/Rating")
+    }
     suspend fun setFavorite(id: String, fav: Boolean) { call(if (fav) "POST" else "DELETE", "/Users/$uid/FavoriteItems/$id") }
 
     suspend fun reportStart(itemId: String, src: String?, ticks: Long, session: String) =
@@ -270,6 +335,12 @@ class Api(val session: Session) {
 
     fun backdrop(it: Item, w: Int = 1280): String? = it.backdropSource()?.let { (id, tag) -> image(id, "Backdrop", tag, w) }
     fun logo(it: Item, w: Int = 600): String? = it.logoSource()?.let { (id, tag) -> image(id, "Logo", tag, w) }
+    /** winziges Bild für die Farbstimmung */
+    fun tinyBitmapBytes(url: String): ByteArray? = runCatching {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try { c.connectTimeout = 5000; c.readTimeout = 8000; c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
+    }.getOrNull()
+
     fun poster(it: Item, w: Int = 360): String? = when {
         it.primaryTag != null && !it.isEpisode -> image(it.id, "Primary", it.primaryTag, w)
         it.isEpisode && it.seriesId != null && it.seriesPrimaryTag != null -> image(it.seriesId, "Primary", it.seriesPrimaryTag, w)
@@ -280,6 +351,13 @@ class Api(val session: Session) {
     fun landscape(it: Item, w: Int = 640): String? = when {
         it.isEpisode && it.primaryTag != null -> image(it.id, "Primary", it.primaryTag, w)
         it.thumbTag != null -> image(it.id, "Thumb", it.thumbTag, w)
+        it.parentThumbItemId != null && it.parentThumbTag != null -> image(it.parentThumbItemId, "Thumb", it.parentThumbTag, w)
+        else -> backdrop(it, w)
+    }
+    fun personImage(p: Person, w: Int = 240): String? = p.imageTag?.let { image(p.id, "Primary", it, w) }
+    /** Bild der Folge (sonst Serien-Thumb/-Hintergrund) */
+    fun still(it: Item, w: Int = 640): String? = when {
+        it.primaryTag != null -> image(it.id, "Primary", it.primaryTag, w)
         it.parentThumbItemId != null && it.parentThumbTag != null -> image(it.parentThumbItemId, "Thumb", it.parentThumbTag, w)
         else -> backdrop(it, w)
     }

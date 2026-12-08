@@ -65,22 +65,20 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun HomeScreen(st: AppState, sts: SharedTransitionScope, avs: AnimatedVisibilityScope) {
+fun HomeScreen(st: AppState) {
     val pal = LocalPal.current
     val list = st.homeList
-    var menu by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize().background(pal.bg)) {
         val spotH = (maxHeight * 0.66f).coerceAtLeast(420.dp)
         val spotPx = with(LocalDensity.current) { spotH.toPx() }
         LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-            item(key = "spot", contentType = "spot") { Spotlight(st, spotH, sts, avs) }
+            item(key = "spot", contentType = "spot") { Spotlight(st, spotH) }
             if (st.homeError != null && st.spot.isEmpty()) item(key = "err") {
                 Text(st.homeError ?: "", style = Ts.body, color = pal.dim, modifier = Modifier.padding(24.dp).press({ st.loadHome(force = true) }))
             }
             if (st.resume.isNotEmpty()) item(key = "resume", contentType = "rowL") { LandRow("Weiterschauen", st.resume, st) }
-            if (st.nextUp.isNotEmpty()) item(key = "next", contentType = "rowL") { LandRow("Nächste Folgen", st.nextUp, st) }
+            if (st.nextUp.isNotEmpty()) item(key = "next", contentType = "rowL") { LandRow("Nächste Folgen", st.nextUp, st, skip = st.resume.map { it.id }.toSet()) }
             if (st.movies.isNotEmpty()) item(key = "movies", contentType = "rowP") { PosterRow("Neue Filme", st.movies, st) }
             if (st.shows.isNotEmpty()) item(key = "shows", contentType = "rowP") { PosterRow("Neue Serien", st.shows, st) }
             item(key = "end") { Column { Spacer(Modifier.height(32.dp)); Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) } }
@@ -95,34 +93,14 @@ fun HomeScreen(st: AppState, sts: SharedTransitionScope, avs: AnimatedVisibility
         }
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).graphicsLayer { alpha = sbAlpha }.background(pal.bg))
         // Kopf: Zeichen links, Profilbild rechts (Glas)
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Glass(onClick = { st.scope.launch { list.animateScrollToItem(0) } }) { Image(painterResource(R.drawable.rs_logo_mark), null, Modifier.size(26.dp)) }
-            Glass(onClick = { menu = !menu }) {
-                val u = st.api.userImage()
-                if (u != null) Img(u, Modifier.fillMaxSize().clip(CircleShape))
-                else Text((st.session.userName ?: "?").take(1).uppercase(), style = Ts.button, color = pal.text)
-            }
-        }
-        if (menu) {
-            Box(Modifier.fillMaxSize().press({ menu = false }, 1f)) {
-                Column(
-                    Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 60.dp, end = 16.dp).widthIn(min = 200.dp)
-                        .clip(RoundedCornerShape(16.dp)).background(pal.surface2).padding(vertical = 6.dp),
-                ) {
-                    Text(st.session.userName ?: "", style = Ts.meta, color = pal.dim, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
-                    Text("Neu laden", style = Ts.button, color = pal.text, modifier = Modifier.fillMaxWidth().press({ menu = false; st.loadHome(force = true) }, 0.98f).padding(horizontal = 18.dp, vertical = 12.dp))
-                    Text("Abmelden", style = Ts.button, color = Color(0xFFF08A8D), modifier = Modifier.fillMaxWidth().press({ menu = false; st.logout() }, 0.98f).padding(horizontal = 18.dp, vertical = 12.dp))
-                }
-            }
-        }
+        TopBar(st, back = false, onLogo = { st.scope.launch { list.animateScrollToItem(0) } })
     }
 }
 
 // ---------------- Spotlight (wie Affinity) ----------------
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun Spotlight(st: AppState, h: Dp, sts: SharedTransitionScope, avs: AnimatedVisibilityScope) {
+private fun Spotlight(st: AppState, h: Dp) {
     val pal = LocalPal.current
     val items = st.spot
     if (items.isEmpty()) {
@@ -144,7 +122,7 @@ private fun Spotlight(st: AppState, h: Dp, sts: SharedTransitionScope, avs: Anim
     Box(Modifier.fillMaxWidth().height(h)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { p ->
             val it = items[p % n]
-            SpotSlide(st, it, h, p == pager.currentPage, sts, avs)
+            SpotSlide(st, it, h, p == pager.currentPage)
         }
         val cur = items[pager.currentPage % n]
         // Leiste unten: Info links, Punkte Mitte, Abspielen rechts
@@ -162,13 +140,12 @@ private fun Spotlight(st: AppState, h: Dp, sts: SharedTransitionScope, avs: Anim
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun SpotSlide(st: AppState, it: Item, h: Dp, current: Boolean, sts: SharedTransitionScope, avs: AnimatedVisibilityScope) {
+private fun SpotSlide(st: AppState, it: Item, h: Dp, current: Boolean) {
     val pal = LocalPal.current
     val blur = it.blurColor()?.let { c -> Color(c) } ?: pal.surface
     Box(Modifier.fillMaxSize().press({ st.open(it, fromSpot = true) }, 1f)) {
-        val bdMod = if (current) with(sts) { Modifier.sharedElement(rememberSharedContentState(key = "bd-" + it.id), animatedVisibilityScope = avs) } else Modifier
+        val bdMod = if (current) Modifier.shared("bd-" + it.id) else Modifier
         Box(Modifier.fillMaxSize().background(blur)) {
             Img(st.api.backdrop(it), bdMod.fillMaxSize(), alignment = Alignment.TopCenter)
         }
@@ -182,8 +159,7 @@ private fun SpotSlide(st: AppState, it: Item, h: Dp, current: Boolean, sts: Shar
         Column(Modifier.align(Alignment.BottomStart).padding(start = 22.dp, end = 22.dp, bottom = 70.dp)) {
             val logo = st.api.logo(it)
             if (logo != null) {
-                val lm = if (current) with(sts) { Modifier.sharedElement(rememberSharedContentState(key = "lg-" + it.id), animatedVisibilityScope = avs) } else Modifier
-                Img(logo, lm.heightIn(max = 92.dp).widthIn(max = 280.dp).fillMaxWidth(0.72f), scale = ContentScale.Fit, alignment = Alignment.BottomStart, fade = 0)
+                Img(logo, Modifier.heightIn(max = 92.dp).widthIn(max = 280.dp).fillMaxWidth(0.72f), scale = ContentScale.Fit, alignment = Alignment.BottomStart, fade = 0)
             } else {
                 Text(it.name, style = Ts.hero, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -200,14 +176,15 @@ private fun SpotSlide(st: AppState, it: Item, h: Dp, current: Boolean, sts: Shar
 // ---------------- Reihen ----------------
 
 @Composable
-private fun LandRow(title: String, items: List<Item>, st: AppState) {
+private fun LandRow(title: String, items: List<Item>, st: AppState, skip: Set<String> = emptySet()) {
     val pal = LocalPal.current
     Column {
         SectionTitle(title)
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(items, key = { it.id }) { it ->
                 Column(Modifier.width(250.dp).press({ st.open(it) })) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(it.blurColor("Primary")?.let { c -> Color(c) } ?: pal.surface)) {
+                    val sm = if (it.isEpisode && it.id !in skip) Modifier.shared("ep-" + it.id) else Modifier
+                    Box(sm.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(it.blurColor("Primary")?.let { c -> Color(c) } ?: pal.surface)) {
                         Img(st.api.landscape(it), Modifier.fillMaxSize())
                         val pct = it.userData?.playedPercentage
                         if (pct != null && pct > 0) {
@@ -233,10 +210,10 @@ private fun PosterRow(title: String, items: List<Item>, st: AppState) {
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items, key = { it.id }) { it ->
                 Column(Modifier.width(122.dp).press({ st.open(it) })) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(it.blurColor("Primary")?.let { c -> Color(c) } ?: pal.surface)) {
+                    Box(Modifier.shared("ps-" + it.id).fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(it.blurColor("Primary")?.let { c -> Color(c) } ?: pal.surface)) {
                         Img(st.api.poster(it), Modifier.fillMaxSize())
                         if (it.userData?.played == true) {
-                            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape).background(pal.accentFill), contentAlignment = Alignment.Center) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape).background(pal.played), contentAlignment = Alignment.Center) {
                                 Text("✓", style = Ts.small, color = Color.White)
                             }
                         }

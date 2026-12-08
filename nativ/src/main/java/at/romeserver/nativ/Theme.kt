@@ -22,6 +22,11 @@ data class Pal(
     val accent: Color = Color(0xFFD97757),
     val accentFill: Color = Color(0xFFBD5D3A),
     val accentText: Color = Color(0xFFEBA085),
+    /** runde Aktionsknöpfe (in der Farbstimmung des Titels getönt) */
+    val btn: Color = Color(0xFF34363D),
+    val border: Color = Color(0xFF3C3E46),
+    val played: Color = Color(0xFF1FA374),
+    val star: Color = Color(0xFFF5C518),
 )
 
 val RsPal = Pal()

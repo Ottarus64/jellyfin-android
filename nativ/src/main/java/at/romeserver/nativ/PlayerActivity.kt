@@ -7,6 +7,7 @@ import androidx.annotation.OptIn
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -54,6 +55,17 @@ class PlayerActivity : ComponentActivity() {
         val renderers = DefaultRenderersFactory(this).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         val p = ExoPlayer.Builder(this, renderers).build()
         player = p
+        // Ton & Untertitel wie auf der Detailseite gewählt (Sprache der Spur)
+        val aLang = intent.getStringExtra("aLang")
+        val sLang = intent.getStringExtra("sLang")
+        val sOff = intent.getBooleanExtra("sOff", false)
+        if (aLang != null || sLang != null || sOff) {
+            val b = p.trackSelectionParameters.buildUpon()
+            if (aLang != null) b.setPreferredAudioLanguage(aLang)
+            if (sOff) b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            else if (sLang != null) b.setPreferredTextLanguage(sLang).setSelectUndeterminedTextLanguage(true)
+            p.trackSelectionParameters = b.build()
+        }
         val view = PlayerView(this).apply {
             this.player = p
             keepScreenOn = true
