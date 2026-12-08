@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rs_bg">#18191C</color>
+    <color name="ic_launcher_background">#000b25</color>
+
+    <style name="RsTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/rs_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="RsTheme.Player">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

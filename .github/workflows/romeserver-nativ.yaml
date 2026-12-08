@@ -1,0 +1,78 @@
+name: Romeserver Nativ / Probe-APK bauen
+
+# Baut die native Probe-App (Modul „nativ“) bei jedem Push auf „romeserver-nativ“ und legt sie als
+# Vorab-Release ab (Tag nativ-…). Die eigentliche Romeserver-App bleibt davon unberührt.
+
+on:
+  push:
+    branches:
+      - romeserver-nativ
+    paths:
+      - 'nativ/**'
+      - 'gradle/**'
+      - 'settings.gradle.kts'
+      - '.github/workflows/romeserver-nativ.yaml'
+  workflow_dispatch:
+
+concurrency:
+  group: romeserver-nativ
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Probe-APK bauen und veröffentlichen
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.repository_owner, 'jellyfin') }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version-file: .tools-versions
+
+      - name: Gradle einrichten
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Version festlegen
+        run: |
+          N=${{ github.run_number }}
+          VERSION="0.$((N / 100 + 1)).$((N % 100))"
+          echo "JELLYFIN_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "RS_TAG=nativ-$VERSION" >> "$GITHUB_ENV"
+
+      - name: Signierschlüssel bereitstellen
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Secret KEYSTORE_BASE64 fehlt"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/romeserver.jks"
+
+      - name: APK bauen
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/romeserver.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon :nativ:assembleRelease
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(ls nativ/build/outputs/apk/release/*.apk | head -1)
+          mkdir -p out && cp "$APK" "out/Romeserver-Nativ-$JELLYFIN_VERSION.apk"
+          git log -1 --format='• %s' > notes.md
+          printf '\nProbe-App (nativ) · gebaut aus %s\n' "${GITHUB_SHA::7}" >> notes.md
+          gh release create "$RS_TAG" "out/Romeserver-Nativ-$JELLYFIN_VERSION.apk" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Romeserver Nativ $JELLYFIN_VERSION (Probe)" \
+            --notes-file notes.md
+
+      - name: Schlüssel entfernen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/romeserver.jks"

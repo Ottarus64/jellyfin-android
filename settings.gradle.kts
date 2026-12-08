@@ -1,4 +1,5 @@
 include(":app")
+include(":nativ")
 
 pluginManagement {
     repositories {
