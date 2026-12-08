@@ -2,7 +2,6 @@ package org.jellyfin.mobile.player.ui
 
 import android.content.res.Configuration
 import android.media.AudioManager
-import android.provider.Settings
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -21,7 +20,6 @@ import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.AppPreferences
 import org.jellyfin.mobile.databinding.FragmentPlayerBinding
 import org.jellyfin.mobile.utils.Constants
-import org.jellyfin.mobile.utils.brightness
 import org.jellyfin.mobile.utils.dip
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -52,7 +50,8 @@ class PlayerGestureHelper(
 
     init {
         if (appPreferences.exoPlayerRememberBrightness) {
-            fragment.requireActivity().window.brightness = appPreferences.exoPlayerBrightness
+            val saved = appPreferences.exoPlayerBrightness
+            if (saved >= 0f) fragment.applyVideoBrightness(saved)
         }
     }
 
@@ -340,30 +339,19 @@ class PlayerGestureHelper(
                 } else {
                     // Swiping on the left, change brightness
 
-                    val window = fragment.requireActivity().window
                     val brightnessRange = BRIGHTNESS_OVERRIDE_OFF..BRIGHTNESS_OVERRIDE_FULL
 
                     // Romeserver: gewischt wird auf der Kurve, wie das Auge Helligkeit wahrnimmt (wie der Regler von Android).
                     // Der Wert für das Fenster ist dagegen linear (Lichtmenge) – vorher lief das Wischen linear, und ab der
                     // Hälfte war kaum noch ein Unterschied zu sehen (0,5 linear wirkt schon fast voll hell).
                     if (swipeGestureValueTracker == -1f) {
-                        val brightness = window.brightness
-                        val linear = when (brightness) {
-                            in brightnessRange -> brightness
-                            else -> {
-                                Settings.System.getFloat(
-                                    fragment.requireActivity().contentResolver,
-                                    Settings.System.SCREEN_BRIGHTNESS,
-                                ) / Constants.SCREEN_BRIGHTNESS_MAX
-                            }
-                        }
-                        swipeGestureValueTracker = linearToPerceived(linear.coerceIn(brightnessRange))
+                        swipeGestureValueTracker = linearToPerceived(fragment.videoBrightness().coerceIn(brightnessRange))
                     }
 
                     swipeGestureValueTracker = (swipeGestureValueTracker + ratioChange).coerceIn(brightnessRange)
                     val linearBrightness = perceivedToLinear(swipeGestureValueTracker)
-                    window.brightness = linearBrightness
-                    fragment.onWindowBrightnessChanged()           // Romeserver: nur das Bild heller, Steuerung bleibt ruhig
+                    // Romeserver: nur das Bild wird heller/dunkler – Untertitel und Steuerung bleiben, wie sie sind
+                    fragment.applyVideoBrightness(linearBrightness)
                     if (appPreferences.exoPlayerRememberBrightness) {
                         appPreferences.exoPlayerBrightness = linearBrightness
                     }

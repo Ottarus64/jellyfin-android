@@ -391,15 +391,73 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     fun onWindowBrightnessChanged() {
         val binding = _playerBinding ?: return
         val activity = activity ?: return
+        systemBrightness()
+        val cur = activity.window.attributes.screenBrightness
+        val k = if (cur < 0f || cur <= baseBrightness) 1f else (baseBrightness / cur).toDouble().pow(0.8).toFloat().coerceIn(0.38f, 1f)
+        // (auch die Untertitel: sie bleiben so hell wie der Bildschirm sonst – heller wird nur das Bild)
+        val targets = listOfNotNull(playerControlsView, binding.skipSegmentButton, binding.playbackInfo, binding.unlockScreenButton, playerView.subtitleView)
+        targets.forEach { view -> dimView(view, k) }
+    }
+
+    /**
+     * Romeserver: Helligkeit gilt nur für das Bild. Heller als der Bildschirm sonst → Bildschirm heller, Untertitel und Steuerung
+     * gleich viel abgedunkelt (siehe oben). Dunkler → der Bildschirm bleibt, wie er ist, und nur das Bild wird über eine
+     * schwarze Fläche zwischen Video und Untertiteln abgedunkelt – die Untertitel bleiben gut lesbar.
+     */
+    private var videoDim: View? = null
+
+    private fun systemBrightness(): Float {
+        val activity = activity ?: return 0.5f
         if (baseBrightness < 0f) {
             baseBrightness = runCatching {
                 android.provider.Settings.System.getInt(activity.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
             }.getOrDefault(0.5f).coerceIn(0.05f, 1f)
         }
+        return baseBrightness
+    }
+
+    private fun setVideoDim(alpha: Float) {
+        val a = alpha.coerceIn(0f, 0.97f)
+        var dim = videoDim
+        if (dim == null || dim.parent == null) {
+            if (a <= 0f) return
+            val frame = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame) ?: return
+            dim = View(requireContext()).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val sub = playerView.subtitleView
+            val at = if (sub != null && sub.parent === frame) frame.indexOfChild(sub) else frame.childCount
+            frame.addView(dim, at, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            videoDim = dim
+        }
+        dim.alpha = a
+        dim.isVisible = a > 0f
+    }
+
+    /** Helligkeit des Bildes (linear, 0…1), wie gerade eingestellt */
+    fun videoBrightness(): Float {
+        val activity = activity ?: return 0.5f
+        val base = systemBrightness()
         val cur = activity.window.attributes.screenBrightness
-        val k = if (cur < 0f || cur <= baseBrightness) 1f else (baseBrightness / cur).toDouble().pow(0.8).toFloat().coerceIn(0.38f, 1f)
-        val targets = listOf(playerControlsView, binding.skipSegmentButton, binding.playbackInfo, binding.unlockScreenButton)
-        targets.forEach { view -> dimView(view, k) }
+        val dim = videoDim?.takeIf { it.parent != null && it.isVisible }?.alpha ?: 0f
+        return if (cur >= 0f) cur else base * (1f - dim)
+    }
+
+    fun applyVideoBrightness(linear: Float) {
+        val activity = activity ?: return
+        val base = systemBrightness()
+        val v = linear.coerceIn(0f, 1f)
+        if (v >= base) {
+            activity.window.attributes = activity.window.attributes.apply { screenBrightness = v }
+            setVideoDim(0f)
+        } else {
+            activity.window.attributes = activity.window.attributes.apply { screenBrightness = BRIGHTNESS_OVERRIDE_NONE }
+            setVideoDim(1f - v / base)
+        }
+        onWindowBrightnessChanged()
     }
 
     private fun dimView(view: View, k: Float) {
