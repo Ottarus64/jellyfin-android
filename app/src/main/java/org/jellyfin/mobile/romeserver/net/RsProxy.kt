@@ -472,10 +472,10 @@ object RsProxy {
     // Bilder mit Kennung (…/Items/<id>/Images/<Art>?…&tag=…) ändern sich nie – eine neue Fassung hat eine neue Kennung, also eine
     // neue Adresse. Der Zwischenspeicher der WebView ist klein (Poster, Hintergründe und Logos verdrängen sich nach kurzer Zeit
     // gegenseitig); deshalb behält die App sie selbst: einmal vom Server, danach sofort von hier – auch nach Tagen, nach einem
-    // Neustart oder ohne Netz. Gehalten werden bis zu IMG_MAX_BYTES (die am längsten nicht gebrauchten fallen zuerst weg).
+    // Neustart oder ohne Netz. Gehalten werden bis zu IMG_MAX_BYTES (300 MB) (die am längsten nicht gebrauchten fallen zuerst weg).
     private val IMG_RX = Regex("^/(?:[^?#]*/)?Items/[0-9a-fA-F-]{32,36}/Images/[A-Za-z]+(?:/\\d+)?(?:/[^?#]*)?\\?(?:[^#]*&)?tag=[^&#]+", RegexOption.IGNORE_CASE)
-    private const val IMG_MAX_BYTES = 600L * 1024 * 1024
-    private const val IMG_KEEP_BYTES = 450L * 1024 * 1024
+    private const val IMG_MAX_BYTES = 300L * 1024 * 1024
+    private const val IMG_KEEP_BYTES = 225L * 1024 * 1024
     private const val IMG_MAX_ONE = 12 * 1024 * 1024
     private val IMG_TYPES = mapOf("jpg" to "image/jpeg", "png" to "image/png", "webp" to "image/webp", "gif" to "image/gif", "svg" to "image/svg+xml", "avif" to "image/avif")
     private val imgStores = AtomicInteger()

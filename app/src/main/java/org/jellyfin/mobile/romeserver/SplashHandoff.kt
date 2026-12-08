@@ -364,7 +364,26 @@ object SplashHandoff {
     fun webShown(seamless: Boolean) = main.post {
         // (blendet die WebView beim Verbinden noch ein, sieht man das nicht: ihr Startbild beginnt auf demselben leeren Grund)
         // Liegt das Bild vom Verlassen darüber: weich in die Startanimation überblenden
-        if (active) release(fade = !seamless || shotCover)
+        if (!active) return@post
+        val fade = !seamless || shotCover
+        // (rs-1.0.44) erst weg, wenn die Webseite auch unter Status- und Navigationsleiste liegt (RsEdge) – vorher stand dort
+        // noch der hellere Grund der App, und die Leisten blitzten einen Moment lang auf
+        whenEdgeReady(SystemClock.uptimeMillis() + EDGE_WAIT_MS) { if (active) release(fade) }
+    }
+
+    private const val EDGE_WAIT_MS = 700L
+    private const val EDGE_SETTLE_MS = 60L
+
+    private fun whenEdgeReady(deadline: Long, go: () -> Unit) {
+        val v = webRef?.get()
+        val now = SystemClock.uptimeMillis()
+        val since = RsEdge.onSince
+        if (v == null || now >= deadline || (since > 0L && now - since >= EDGE_SETTLE_MS)) {
+            // (ein Bild abwarten, damit die neue Lage der WebView auch gezeichnet ist)
+            if (v != null && since > 0L) v.postOnAnimation { go() } else go()
+            return
+        }
+        main.postDelayed({ whenEdgeReady(deadline, go) }, 16L)
     }
 
     /** Ebene weg – sofort oder weich. */

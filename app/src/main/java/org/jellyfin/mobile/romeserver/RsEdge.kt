@@ -24,6 +24,9 @@ object RsEdge {
 
     @Volatile private var topPx = 0
     @Volatile private var enabledAt = 0L
+
+    /** Seit wann die Webseite unter den Leisten liegt (0 = nicht) – SplashHandoff wartet darauf */
+    val onSince: Long get() = if (on) enabledAt else 0L
     private var webRef: WeakReference<WebView>? = null
 
     fun install(webView: WebView) {
