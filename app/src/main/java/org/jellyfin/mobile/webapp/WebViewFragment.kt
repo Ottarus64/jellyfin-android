@@ -376,6 +376,54 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         webViewBinding = null
     }
 
+    // ---- Romeserver: Zurück nach längerer Zeit – Seite lebt noch? ----
+    // Selten kam die App nach längerer Pause nur mit einem schwarzen Bildschirm zurück, bis man sie schloss:
+    //  · der Inhalt der WebView war im Hintergrund beendet worden, und das Neuladen durfte dort nicht laufen (Android erlaubt
+    //    im Hintergrund keinen Wechsel der Ansicht) – jetzt wird es beim Zurückkommen nachgeholt;
+    //  · die Seite hing (antwortet nicht mehr) – jetzt: kurz nach dem Zurückkommen nachfragen, ohne Antwort frisch laden;
+    //  · das Startbild der Webseite (im Hintergrund still hingelegt) wurde nicht geweckt und blieb als leerer dunkler Grund
+    //    stehen – jetzt weckt es die Nachfrage.
+    private var stoppedAt = 0L
+    private var pendingRendererReload = false
+    private var wakeJob: Job? = null
+
+    override fun onStart() {
+        super.onStart()
+        if (pendingRendererReload) {
+            pendingRendererReload = false
+            view?.post { if (isAdded && !parentFragmentManager.isStateSaved) parentFragmentManager.replaceFragment<WebViewFragment>(Bundle(requireArguments())) }
+            return
+        }
+        val away = if (stoppedAt == 0L) 0L else SystemClock.elapsedRealtime() - stoppedAt
+        stoppedAt = 0L
+        if (away >= WAKE_CHECK_AFTER_MS) scheduleWakeCheck()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stoppedAt = SystemClock.elapsedRealtime()
+        wakeJob?.cancel()
+    }
+
+    private fun scheduleWakeCheck() {
+        wakeJob?.cancel()
+        wakeJob = viewLifecycleOwner.lifecycleScope.launch {
+            delay(WAKE_CHECK_DELAY_MS)
+            if (!connected || RsBridge.offlinePageVisible) return@launch
+            val webView = webViewBinding?.webView ?: return@launch
+            val answer = CompletableDeferred<String>()
+            webView.evaluateJavascript(WAKE_CHECK_SCRIPT) { answer.complete(it.orEmpty()) }
+            val result = withTimeoutOrNull(WAKE_CHECK_TIMEOUT_MS) { answer.await() }
+            when {
+                result == null -> {
+                    Timber.w("Romeserver: Seite antwortet nach dem Zurückkommen nicht – frisch laden")
+                    reloadAfterRendererGone(webView)
+                }
+                result.contains('w') -> Timber.i("Romeserver: liegengebliebenes Startbild geweckt")
+            }
+        }
+    }
+
     private fun WebView.initialize() {
         if (!appPreferences.ignoreWebViewChecks && isOutdated()) { // Check WebView version
             showOutdatedWebViewDialog(this)
@@ -482,6 +530,8 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         runCatching { deadView.destroy() }
         if (!isAdded) return
         connected = false
+        // (im Hintergrund darf die Ansicht nicht gewechselt werden – dann beim Zurückkommen, siehe onStart)
+        if (parentFragmentManager.isStateSaved) { pendingRendererReload = true; return }
         parentFragmentManager.replaceFragment<WebViewFragment>(Bundle(requireArguments()))
     }
 
@@ -512,6 +562,13 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
         return FileChooserParams.parseResult(resultCode, data)
     }
 }
+
+// Romeserver: Zurück nach längerer Zeit (siehe WebViewFragment.onStart)
+private const val WAKE_CHECK_AFTER_MS = 60_000L
+private const val WAKE_CHECK_DELAY_MS = 2_500L
+private const val WAKE_CHECK_TIMEOUT_MS = 6_000L
+private const val WAKE_CHECK_SCRIPT = "(function(){try{var b=document.querySelector('.rs-boot-held');" +
+    "if(b&&document.visibilityState==='visible'&&typeof b.__rsWake==='function'){b.__rsWake();return 'w'}return 'ok'}catch(e){return 'e'}})()"
 
 // Romeserver: erste Anmeldung
 private const val LOGIN_WATCH_MS = 15 * 60_000L
