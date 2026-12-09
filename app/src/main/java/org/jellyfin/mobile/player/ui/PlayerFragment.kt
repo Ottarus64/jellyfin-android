@@ -81,6 +81,12 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     private val fullscreenSwitcher: ImageButton get() = playerControlsBinding.fullscreenSwitcher
     private var playerMenus: PlayerMenus? = null
 
+    /** Romeserver: Folgenliste im Player (Folgen der laufenden Staffel) */
+    private var playerEpisodes: PlayerEpisodes? = null
+    private val episodesBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { playerEpisodes?.hide() }
+    }
+
     private lateinit var playerFullscreenHelper: PlayerFullscreenHelper
     lateinit var playerLockScreenHelper: PlayerLockScreenHelper
     lateinit var playerGestureHelper: PlayerGestureHelper
@@ -147,6 +153,11 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             toolbar.title = main?.let { itemDisplayName(requireContext(), it) } ?: mediaSource.getName(requireContext())
             playerMenus?.onQueueItemChanged(mediaSource, viewModel.queueManager.hasNext())
             applyPlayerColors(main ?: mediaSource.item)
+            // Romeserver: Folgenliste – Knopf nur bei Folgen einer Serie (gestreamt), Hervorhebung nachziehen
+            val epItem = main ?: mediaSource.item
+            _playerControlsBinding?.episodesButton?.isVisible =
+                playerEpisodes?.availableFor(epItem, mediaSource is org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource) == true
+            playerEpisodes?.onItemChanged(epItem)
         }
         // Romeserver: Eintrag des eigentlichen Videos ist da → Titel in der Leiste (im Intro) und Farben (Dynamisch)
         viewModel.queueManager.introMainItem.observe(this) { item ->
@@ -235,6 +246,11 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
         // Create playback menus
         playerMenus = PlayerMenus(this, playerBinding, playerControlsBinding)
+
+        // Romeserver: Folgenliste – liegt über allem; der Knopf unten rechts öffnet sie
+        playerEpisodes = PlayerEpisodes(this).also { it.attach(playerBinding.root) }
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, episodesBack)
+        playerControlsBinding.episodesButton.setOnClickListener { openEpisodes() }
         playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
                 playerMenus?.onControllerVisibilityChanged(visibility == View.VISIBLE)
@@ -620,6 +636,30 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         _playerBinding = null
         _playerControlsBinding = null
         playerMenus = null
+        playerEpisodes = null
+        episodesBack.isEnabled = false
+    }
+
+    // ---- Romeserver: Folgenliste ----
+    private fun openEpisodes() {
+        val src = viewModel.queueManager.getCurrentMediaSourceOrNull() ?: return
+        val item = (if (introPlaying) viewModel.queueManager.introMainItem.value else null) ?: src.item ?: return
+        val list = playerEpisodes ?: return
+        playerView.hideController()
+        list.show(item)
+        episodesBack.isEnabled = true
+    }
+
+    /** von [PlayerEpisodes]: geschlossen → Steuerung wieder zeigen */
+    fun onEpisodesClosed() {
+        episodesBack.isEnabled = false
+        if (_playerBinding != null) playerView.showController()
+    }
+
+    /** von [PlayerEpisodes]: Folge gewählt */
+    fun playEpisodeFromList(ids: List<java.util.UUID>, index: Int, startTime: kotlin.time.Duration?) {
+        episodesBack.isEnabled = false
+        lifecycleScope.launch { viewModel.queueManager.playFromList(ids, index, startTime) }
     }
 
     override fun onDestroy() {

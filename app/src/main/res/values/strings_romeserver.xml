@@ -27,4 +27,5 @@
     <string name="rs_menu_auto" translatable="false">Automatisch</string>
     <string name="romeserver_intro_playing" translatable="false">Intro wird abgespielt…</string>
     <string name="romeserver_video_transcode">Dieses Bildformat kann das Gerät nicht direkt – es wird umgewandelt…</string>
+    <string name="rs_player_episodes" translatable="false">Folgen</string>
 </resources>

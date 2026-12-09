@@ -439,6 +439,30 @@ class QueueManager(
         ) == null
     }
 
+    /**
+     * Romeserver: Folgenliste im Player – eine Folge der Staffel gewählt. Die Staffel wird die Warteschlange (weiter/zurück und
+     * „nächste Folge“ gehen dann durch sie); begonnene Folgen laufen an der gemerkten Stelle weiter.
+     */
+    suspend fun playFromList(ids: List<UUID>, index: Int, startTime: Duration?): Boolean {
+        val current = getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource ?: return false
+        if (index !in ids.indices) return false
+        currentQueue = ids
+        currentQueueIndex = index
+        introIds = emptySet()
+        introMainId = null
+        _introMainItem.value = null
+        preResolved = null
+        resetPlaybackFallback()
+        startRemotePlayback(
+            itemId = ids[index],
+            mediaSourceId = null,
+            maxStreamingBitrate = current.maxStreamingBitrate,
+            startTime = startTime,
+            conduct = true,
+        )
+        return true
+    }
+
     fun hasPrevious(): Boolean = currentQueue.isNotEmpty() && currentQueueIndex > 0
 
     fun hasNext(): Boolean = currentQueue.isNotEmpty() && currentQueueIndex < currentQueue.lastIndex

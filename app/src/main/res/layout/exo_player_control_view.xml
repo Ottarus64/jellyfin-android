@@ -260,6 +260,20 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toEndOf="@id/decoder_button" />
 
+    <!-- Romeserver: Folgen der Staffel (nur bei Folgen sichtbar) -->
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/episodes_button"
+        android:layout_width="@dimen/exo_bottom_controls_size"
+        android:layout_height="@dimen/exo_bottom_controls_size"
+        android:layout_marginBottom="@dimen/exo_bottom_controls_margin"
+        android:background="@drawable/ripple_background_circular"
+        android:contentDescription="@string/rs_player_episodes"
+        android:padding="@dimen/exo_bottom_controls_padding"
+        android:src="@drawable/ic_episodes_white_24dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/fullscreen_switcher" />
+
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/fullscreen_switcher"
         android:layout_width="@dimen/exo_bottom_controls_size"
