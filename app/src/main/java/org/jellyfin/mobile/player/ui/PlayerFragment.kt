@@ -645,20 +645,38 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         val src = viewModel.queueManager.getCurrentMediaSourceOrNull() ?: return
         val item = (if (introPlaying) viewModel.queueManager.introMainItem.value else null) ?: src.item ?: return
         val list = playerEpisodes ?: return
-        playerView.hideController()
         list.show(item)
         episodesBack.isEnabled = true
+        // Steuerung im selben Takt ausblenden, in dem die Liste samt Abdunkeln einblendet (Überblenden) – vorher war sie sofort weg,
+        // und für ein paar Bilder stand das Video ganz ohne Abdunkeln da, bevor die Liste kam (blitzte hell auf)
+        val cv = playerControlsView
+        cv.animate().cancel()
+        cv.postOnAnimation {
+            if (_playerBinding == null) return@postOnAnimation
+            cv.animate().alpha(0f).setDuration(PlayerEpisodes.FADE_MS.toLong()).setInterpolator(android.view.animation.LinearInterpolator())
+                .withEndAction {
+                    if (_playerBinding == null) return@withEndAction
+                    if (playerEpisodes?.isOpen == true) playerView.hideController()
+                    cv.alpha = 1f
+                }.start()
+        }
     }
 
-    /** von [PlayerEpisodes]: geschlossen → Steuerung wieder zeigen */
+    /** von [PlayerEpisodes]: geschlossen → Steuerung wieder zeigen (weich, im selben Takt wie die Liste ausblendet) */
     fun onEpisodesClosed() {
         episodesBack.isEnabled = false
-        if (_playerBinding != null) playerView.showController()
+        if (_playerBinding == null) return
+        val cv = playerControlsView
+        cv.animate().cancel()
+        cv.alpha = 0f
+        playerView.showController()
+        cv.animate().alpha(1f).setDuration(PlayerEpisodes.FADE_MS.toLong()).setInterpolator(android.view.animation.LinearInterpolator()).withEndAction(null).start()
     }
 
     /** von [PlayerEpisodes]: Folge gewählt */
     fun playEpisodeFromList(ids: List<java.util.UUID>, index: Int, startTime: kotlin.time.Duration?) {
         episodesBack.isEnabled = false
+        if (_playerBinding != null) { playerControlsView.animate().cancel(); playerView.hideController(); playerControlsView.alpha = 1f }
         lifecycleScope.launch { viewModel.queueManager.playFromList(ids, index, startTime) }
     }
 

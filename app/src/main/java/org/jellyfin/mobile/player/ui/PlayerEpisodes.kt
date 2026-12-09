@@ -368,7 +368,7 @@ class PlayerEpisodes(private val fragment: PlayerFragment) : KoinComponent {
         return if (min >= 60) "${min / 60} h ${min % 60} min".replace(" 0 min", "") else "$min min"
     }
 
-    private companion object {
+    companion object {
         const val TICKS_PER_MS = 10_000L
         const val FADE_MS = 180
         const val SLIDE_MS = 260
