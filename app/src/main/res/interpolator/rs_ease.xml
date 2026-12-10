@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Romeserver: dieselbe Bewegung wie die Bereiche der Einstellungen (cubic-bezier(.32,.72,0,1)) -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.32" android:controlY1="0.72"
+    android:controlX2="0" android:controlY2="1" />

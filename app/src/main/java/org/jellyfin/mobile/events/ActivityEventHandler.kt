@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.core.net.toUri
+import androidx.fragment.app.add
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -81,7 +82,12 @@ class ActivityEventHandler(
                 }
             }
             ActivityEvent.OpenDownloads -> {
-                supportFragmentManager.addFragment<DownloadsFragment>()
+                // Romeserver: kommt wie die Bereiche der Einstellungen von rechts herein und geht nach rechts hinaus
+                supportFragmentManager.beginTransaction().apply {
+                    setCustomAnimations(R.anim.rs_slide_in_right, 0, 0, R.anim.rs_slide_out_right)
+                    add<DownloadsFragment>(R.id.fragment_container)
+                    addToBackStack(null)
+                }.commit()
             }
             is ActivityEvent.CastMessage -> {
                 val action = event.action
