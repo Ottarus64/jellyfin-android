@@ -93,6 +93,7 @@ class QueueManager(
      * @return an error of type [PlayerException] or null on success.
      */
     suspend fun initializePlaybackQueue(playOptions: PlayOptions, preferences: PlayerWebPreferences? = null): PlayerException? {
+        org.jellyfin.mobile.romeserver.RsPlayerLog.mark("Wiedergabe: " + playOptions.ids.size + " Titel, Start " + playOptions.startIndex)
         currentQueue = playOptions.ids
         currentQueueIndex = playOptions.startIndex
         preResolved = null
@@ -249,6 +250,9 @@ class QueueManager(
                 subtitleStreamIndex == null && enableDirectPlay == null && enableDirectStream == null
         }?.second
         preResolved = null
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("Server fragen: " + itemId.toString().take(8) + (if (prepared != null) " (schon vorbereitet)" else "") +
+            (startTime?.let { " ab " + it.inWholeSeconds + " s" } ?: "") + (audioStreamIndex?.let { " Ton " + it } ?: "") + (subtitleStreamIndex?.let { " UT " + it } ?: "") +
+            (if (enableDirectPlay == false) " ohne Direkt" else ""))
         val preparedResult = runCatching { prepared?.await() }.getOrNull()?.takeIf { it.isSuccess }
         (
             preparedResult ?: mediaSourceResolver.resolveMediaSource(
@@ -266,6 +270,9 @@ class QueueManager(
             // Romeserver: Sprach-Dirigent – Ton und Untertitel nach Gelerntem bzw. den eigenen Regeln
             if (conduct) conductLanguages(source, itemId, maxStreamingBitrate, startTime, mediaSourceId) else source
         }.onSuccess { jellyfinMediaSource ->
+            org.jellyfin.mobile.romeserver.RsPlayerLog.add("Antwort: " + (jellyfinMediaSource.item?.name ?: "?") + " · " + jellyfinMediaSource.playMethod +
+                (if (isIntro(jellyfinMediaSource)) " · Intro" else "") + " · Ton " + jellyfinMediaSource.selectedAudioStreamIndex +
+                " · UT " + (jellyfinMediaSource.selectedSubtitleStream?.let { it.index.toString() + "/" + it.codec + "/" + it.deliveryMethod } ?: "aus"))
             // Ensure transcoding of the current element is stopped
             getCurrentMediaSourceOrNull()?.let { oldMediaSource ->
                 viewModel.stopTranscoding(oldMediaSource as RemoteJellyfinMediaSource)
@@ -318,8 +325,10 @@ class QueueManager(
         val sameSub = sub === source.selectedSubtitleStream
         if (sameAudio && sameSub) return source
         Timber.i("Romeserver: Sprache gewählt – Ton %s, Untertitel %s", audio?.language, sub?.language ?: "aus")
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("Sprache gewählt: Ton " + (audio?.language ?: "=") + ", UT " + (sub?.language ?: "aus") + " (" + (sub?.codec ?: "-") + ")")
         val viaServer = source.playMethod == PlayMethod.TRANSCODE || audio?.isExternal == true ||
             sub?.deliveryMethod == SubtitleDeliveryMethod.ENCODE || source.selectedSubtitleStream?.deliveryMethod == SubtitleDeliveryMethod.ENCODE
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add(if (viaServer) "→ Server noch einmal fragen (umwandeln/einbrennen)" else "→ nur umschalten")
         if (!viaServer) {
             if (audio != null) source.selectAudioStream(audio)
             source.selectSubtitleStream(sub)
@@ -368,6 +377,7 @@ class QueueManager(
      * @return true if a retry was initiated, false if retries are exhausted or not applicable.
      */
     suspend fun restartPlaybackWithFallback(startPosition: Duration): Boolean {
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("restartPlaybackWithFallback")
         val currentMediaSource = getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource ?: return false
 
         val now = System.currentTimeMillis()
@@ -402,6 +412,7 @@ class QueueManager(
 
     /** Romeserver: Bild kann dieses Gerät nicht → derselbe Titel an derselben Stelle, vom Server umgewandelt */
     suspend fun restartWithTranscoding(startPosition: Duration): Boolean {
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("restartWithTranscoding")
         val currentMediaSource = getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource ?: return false
         if (currentMediaSource.playMethod == PlayMethod.TRANSCODE) return false
         return startRemotePlayback(
@@ -630,6 +641,7 @@ class QueueManager(
      * @return true if playback was restarted with the new selection.
      */
     suspend fun selectAudioStreamAndRestartPlayback(stream: MediaStream): Boolean {
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("selectAudioStreamAndRestartPlayback")
         require(stream.type == MediaStreamType.AUDIO)
         val currentPlayState = viewModel.getStateAndPause() ?: return false
         resetPlaybackFallback()
@@ -664,6 +676,7 @@ class QueueManager(
      * @return true if playback was restarted with the new selection.
      */
     suspend fun selectSubtitleStreamAndRestartPlayback(stream: MediaStream?): Boolean {
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("selectSubtitleStreamAndRestartPlayback")
         require(stream == null || stream.type == MediaStreamType.SUBTITLE)
         val currentPlayState = viewModel.getStateAndPause() ?: return false
         resetPlaybackFallback()

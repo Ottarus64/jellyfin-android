@@ -311,6 +311,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
     fun load(jellyfinMediaSource: JellyfinMediaSource, exoMediaSource: MediaSource, playWhenReady: Boolean) {
         val player = playerOrNull ?: return
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("Player lädt")
 
         player.setMediaSource(exoMediaSource)
         player.prepare()
@@ -725,6 +726,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
         // Notify fragment of current state
         _playerState.value = playbackState
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add(
+            "Zustand " + when (playbackState) { Player.STATE_BUFFERING -> "puffert"; Player.STATE_READY -> "bereit"; Player.STATE_ENDED -> "Ende"; else -> "leer" } +
+                (if (playWhenReady) "" else " (Pause)") + " bei " + (player.currentPosition / 100) / 10.0 + " s",
+        )
 
         // Initialise various components
         if (playbackState == Player.STATE_READY) {
@@ -803,6 +808,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun onRenderedFirstFrame() {
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("erstes Bild")
         videoFirstFrame = true
         videoWatchJob?.cancel()
     }
@@ -834,6 +840,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         val source = queueManager.getCurrentMediaSourceOrNull() as? RemoteJellyfinMediaSource ?: return
         if (source.playMethod == PlayMethod.TRANSCODE || videoFallbackFor == source.id) return
         videoFallbackFor = source.id
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("Bild nicht abspielbar: $why → umwandeln")
         Timber.w("Romeserver: Bild nicht abspielbar (%s) → Umwandlung durch den Server", why)
         _error.postValue(getApplication<Application>().getString(R.string.romeserver_video_transcode))
         val startPosition = (playerOrNull?.currentPosition ?: 0L).milliseconds
@@ -842,6 +849,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun onPlayerError(error: PlaybackException) {
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("Fehler: " + error.errorCodeName + " " + (error.cause?.javaClass?.simpleName ?: "") + " " + (error.cause?.message ?: "").take(120))
         if (error.cause is MediaCodecDecoderException && !fallbackPreferExtensionRenderers) {
             Timber.e(error.cause, "Decoder failed, attempting to restart playback with decoder extensions preferred")
             playerOrNull?.run {

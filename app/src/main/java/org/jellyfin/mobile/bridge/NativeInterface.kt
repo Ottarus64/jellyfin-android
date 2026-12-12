@@ -319,6 +319,9 @@ class NativeInterface(private val context: Context) : KoinComponent {
     fun romeserverAppPrefSet(key: String?, value: String?): Boolean = org.jellyfin.mobile.romeserver.RsAppPrefs.set(context, key, value)
 
     @JavascriptInterface
+    fun romeserverPlayerLog(): String = org.jellyfin.mobile.romeserver.RsPlayerLog.text()
+
+    @JavascriptInterface
     fun romeserverPickStorage() {
         emitEvent(ActivityEvent.PickStorage)
     }
