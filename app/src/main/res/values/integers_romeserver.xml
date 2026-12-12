@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Romeserver: Oberfläche (Startbild, Seiten) am Handy nur hochkant – 1 = portrait. Der Player dreht weiterhin frei. -->
+    <integer name="rs_ui_orientation">1</integer>
+</resources>

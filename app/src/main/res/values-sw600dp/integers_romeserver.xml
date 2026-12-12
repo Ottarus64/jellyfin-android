@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tablets: frei drehen (-1 = unspecified) -->
+    <integer name="rs_ui_orientation">-1</integer>
+</resources>

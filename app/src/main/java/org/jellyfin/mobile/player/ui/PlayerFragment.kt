@@ -56,6 +56,7 @@ import org.jellyfin.mobile.utils.extensions.aspectRational
 import org.jellyfin.mobile.utils.extensions.getParcelableCompat
 import org.jellyfin.mobile.utils.extensions.isLandscape
 import org.jellyfin.mobile.utils.extensions.keepScreenOn
+import org.jellyfin.mobile.utils.extensions.rsUiOrientation
 import org.jellyfin.mobile.utils.toast
 import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.MediaStream
@@ -109,6 +110,10 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
         val window = requireActivity().window
         playerFullscreenHelper = PlayerFullscreenHelper(window)
+        // Romeserver: die Oberfläche steht am Handy fest hochkant – im Player wieder frei drehen (wie bisher)
+        if (requireActivity().requestedOrientation == requireActivity().rsUiOrientation()) {
+            requireActivity().requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
 
         // Observe ViewModel
         viewModel.player.observe(this) { player ->
@@ -683,8 +688,8 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     override fun onDestroy() {
         super.onDestroy()
         with(requireActivity()) {
-            // Reset screen orientation
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            // Reset screen orientation (Romeserver: Oberfläche am Handy wieder hochkant)
+            requestedOrientation = rsUiOrientation()
             playerFullscreenHelper.disableFullscreen()
             // Reset screen brightness
             window.brightness = BRIGHTNESS_OVERRIDE_NONE

@@ -18,3 +18,6 @@ fun Activity.lockOrientation() {
         else -> if (height > width) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     }
 }
+
+/** Romeserver: Ausrichtung der Oberfläche außerhalb des Players – am Handy hochkant, am Tablet frei */
+fun Activity.rsUiOrientation(): Int = resources.getInteger(org.jellyfin.mobile.R.integer.rs_ui_orientation)

@@ -21,6 +21,7 @@ import org.jellyfin.mobile.player.ui.PlayerFullscreenHelper
 import org.jellyfin.mobile.settings.SettingsFragment
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.extensions.addFragment
+import org.jellyfin.mobile.utils.extensions.rsUiOrientation
 import org.jellyfin.mobile.utils.requestDownload
 import org.jellyfin.mobile.webapp.WebappFunctionChannel
 import timber.log.Timber
@@ -53,8 +54,8 @@ class ActivityEventHandler(
                     fullscreenHelper.enableFullscreen()
                     window.setBackgroundDrawable(null)
                 } else {
-                    // Reset screen orientation
-                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    // Reset screen orientation (Romeserver: am Handy wieder hochkant)
+                    requestedOrientation = rsUiOrientation()
                     fullscreenHelper.disableFullscreen()
                     // Reset window background color
                     window.setBackgroundDrawableResource(R.color.theme_background)
