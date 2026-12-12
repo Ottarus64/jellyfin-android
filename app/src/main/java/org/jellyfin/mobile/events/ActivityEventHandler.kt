@@ -19,10 +19,12 @@ import org.jellyfin.mobile.downloads.DownloadsFragment
 import org.jellyfin.mobile.player.ui.PlayerFragment
 import org.jellyfin.mobile.player.ui.PlayerFullscreenHelper
 import org.jellyfin.mobile.settings.SettingsFragment
+import org.jellyfin.mobile.setup.ConnectFragment
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.extensions.addFragment
 import org.jellyfin.mobile.utils.extensions.rsUiOrientation
 import org.jellyfin.mobile.utils.requestDownload
+import org.jellyfin.mobile.webapp.WebViewFragment
 import org.jellyfin.mobile.webapp.WebappFunctionChannel
 import timber.log.Timber
 
@@ -114,7 +116,18 @@ class ActivityEventHandler(
                 supportFragmentManager.addFragment<SettingsFragment>()
             }
             ActivityEvent.SelectServer -> {
-                mainViewModel.resetServer()
+                // Romeserver: die Serverwahl legt sich über die Seite – man bleibt angemeldet, Zurück führt wieder hin.
+                // Erst wenn ein (anderer) Server gewählt ist, wird die Seite ersetzt (MainActivity.handleServerState).
+                val current = supportFragmentManager.findFragmentById(R.id.fragment_container)
+                if (current is WebViewFragment && !supportFragmentManager.isStateSaved) {
+                    supportFragmentManager.beginTransaction().apply {
+                        setCustomAnimations(R.anim.rs_fade_in, R.anim.rs_fade_out, R.anim.rs_fade_in, R.anim.rs_fade_out)
+                        add<ConnectFragment>(R.id.fragment_container, args = Bundle().apply { putBoolean(Constants.FRAGMENT_CONNECT_EXTRA_SWITCH, true) })
+                        addToBackStack(SWITCH_SERVER_STACK)
+                    }.commit()
+                } else if (current !is ConnectFragment) {
+                    mainViewModel.resetServer()
+                }
             }
             ActivityEvent.ExitApp -> {
                 if (serviceBinder?.isPlaying == true) {
@@ -130,3 +143,6 @@ class ActivityEventHandler(
         eventsFlow.tryEmit(event)
     }
 }
+
+/** Romeserver: Name des Rückwegs, wenn die Serverwahl über der Seite liegt */
+const val SWITCH_SERVER_STACK = "rs-switch-server"

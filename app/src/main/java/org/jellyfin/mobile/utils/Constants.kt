@@ -20,6 +20,7 @@ object Constants {
     const val SESSION_CAPABILITIES_PATH = "sessions/capabilities/full"
 
     const val FRAGMENT_CONNECT_EXTRA_ERROR = "org.jellyfin.mobile.intent.extra.ERROR"
+    const val FRAGMENT_CONNECT_EXTRA_SWITCH = "org.jellyfin.mobile.intent.extra.RS_SWITCH"
     const val FRAGMENT_WEB_VIEW_EXTRA_SERVER = "org.jellyfin.mobile.intent.extra.SERVER"
 
     // Preference keys

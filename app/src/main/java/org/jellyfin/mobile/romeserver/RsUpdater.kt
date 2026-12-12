@@ -331,6 +331,9 @@ object RsUpdater {
         }
     }
 
+    /** (rs-1.0.54) Bescheid an die Seite: Installation beginnt (false) / abgebrochen (true) – siehe SplashHandoff.beforeUpdate */
+    @Volatile var installHook: ((aborted: Boolean) -> Unit)? = null
+
     private fun install(file: File, rel: JSONObject) {
         push(JSONObject().put("state", "install").put("latest", rel.optString("version")))
         try {
@@ -351,6 +354,7 @@ object RsUpdater {
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
                 val pending = PendingIntent.getBroadcast(app, id, intent, flags)
                 prefs().edit().putString(KEY_INSTALLING, rel.optString("version")).apply()
+                runCatching { installHook?.invoke(false) }
                 session.commit(pending.intentSender)
             }
         } catch (e: Exception) {
@@ -385,10 +389,12 @@ object RsUpdater {
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
                 // abgebrochen → Datei liegt noch, ein Antippen genügt
                 prefs().edit().remove(KEY_INSTALLING).apply()
+                runCatching { installHook?.invoke(true) }
                 if (rel != null) push(JSONObject().put("state", "ready").put("latest", rel.optString("version")))
             }
             else -> {
                 prefs().edit().remove(KEY_INSTALLING).apply()
+                runCatching { installHook?.invoke(true) }
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 Timber.w("Romeserver: Installation gescheitert (%d): %s", status, msg)
                 val text = when (status) {

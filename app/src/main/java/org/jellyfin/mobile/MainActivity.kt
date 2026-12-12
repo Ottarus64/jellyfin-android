@@ -18,11 +18,13 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.events.ActivityEventHandler
+import org.jellyfin.mobile.events.SWITCH_SERVER_STACK
 import org.jellyfin.mobile.player.cast.Chromecast
 import org.jellyfin.mobile.player.cast.IChromecast
 import org.jellyfin.mobile.player.ui.PlayerFragment
@@ -129,6 +131,8 @@ class MainActivity : AppCompatActivity() {
         )
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        // Romeserver: ruhige Fläche schon vor dem ersten Bild (auch, wenn Android kein Startbild zeigt – z. B. nach einem Update)
+        SplashHandoff.coverAtStart(this)
 
         // Check WebView support
         if (!isWebViewSupported()) {
@@ -159,6 +163,7 @@ class MainActivity : AppCompatActivity() {
         // Romeserver: Heimnetz/Tailscale – Hinweis oben und Serverwechsel beim Ein-/Ausschalten
         RsConnectionBanner(this, lifecycleScope)
         RsUpdater.init(this)
+        RsUpdater.installHook = { aborted -> selfRef.get()?.let { if (aborted) SplashHandoff.updateAborted(it) else SplashHandoff.beforeUpdate(it) } }
         RsConnection.switchServerHook = { hostname ->
             // ruhiger Grund, bis das Startbild der Webseite unter der neuen Adresse steht (sonst: leer → Startbild springt)
             SplashHandoff.cover(this)
@@ -201,6 +206,8 @@ class MainActivity : AppCompatActivity() {
         SplashHandoff.onStart()
         // Romeserver: nach langer Pause liegt der Startbild-Grund schon, bevor Android das erste Bild zeigt
         SplashHandoff.onForeground(this, webVisible())
+        // Romeserver: sonst das erste Bild erst, wenn die WebView ihren Inhalt wieder hat (kein dunkles Blitzen)
+        if (webVisible()) SplashHandoff.holdFirstFrame(this)
     }
 
     private fun handleServerState(state: ServerState) {
@@ -217,6 +224,23 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 is ServerState.Available -> {
+                    // Romeserver: Serverwahl lag über der Seite (Einstellungen → Server wechseln)
+                    if (currentFragment is ConnectFragment && backStackEntryCount > 0 && !isStateSaved) {
+                        val below = fragments.firstOrNull { it is WebViewFragment } as? WebViewFragment
+                        if (below != null && below.server.id == state.server.id) {
+                            // derselbe Server: einfach zurück – angemeldet wie vorher, nichts lädt neu
+                            popBackStack(SWITCH_SERVER_STACK, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+                            return
+                        }
+                        SplashHandoff.cover(this@MainActivity)
+                        popBackStackImmediate(SWITCH_SERVER_STACK, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+                        replaceFragment<WebViewFragment>(
+                            Bundle().apply {
+                                putParcelable(Constants.FRAGMENT_WEB_VIEW_EXTRA_SERVER, state.server)
+                            },
+                        )
+                        return
+                    }
                     // Romeserver: von „Mit Server verbinden“ zur Webseite – ruhiger Grund, bis deren Startbild steht
                     if (currentFragment is ConnectFragment) SplashHandoff.cover(this@MainActivity)
                     if (currentFragment !is WebViewFragment || currentFragment.server != state.server) {
@@ -257,6 +281,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        SplashHandoff.releaseFirstFrame()
         orientationListener.disable()
         SplashHandoff.onBackground(this, webVisible())
     }

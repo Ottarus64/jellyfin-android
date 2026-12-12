@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -148,8 +149,106 @@ object SplashHandoff {
         }
     }
 
+    /**
+     * (rs-1.0.54) Gleich beim Anlegen der Seite: die ruhige Fläche liegt schon, bevor die App ihr erstes Bild zeigt.
+     * Zeigt Android beim Öffnen kein eigenes Startbild – etwa nach einem Update (die App läuft in ihrer alten Aufgabe neu an,
+     * Android zeigt dann sein Foto statt des Startbilds) –, kam [takeOver] nie: man sah die Webseite leer und ungestylt
+     * aufblitzen, bis ihr Startbild stand. Mit Startbild ändert sich nichts (gleiche Fläche, [takeOver] nimmt es nur weg).
+     */
+    private var startCovered = false
+
+    fun coverAtStart(activity: Activity) {
+        if (active || activity.isFinishing) return
+        startCovered = true
+        try {
+            val decor = activity.window.decorView as ViewGroup
+            val layer = View(activity).apply {
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.rs_splash_bg))
+                isClickable = true
+                elevation = 1000f
+            }
+            decor.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            overlay = layer
+            active = true
+            connectedAt = 0L
+            webGraceMs = WEB_GRACE_MS
+            main.postDelayed({ if (overlay === layer) release(fade = true) }, MAX_HOLD_MS)
+            main.postDelayed({ if (overlay === layer && connectedAt == 0L) release(fade = true) }, CONNECT_GRACE_MS)
+        } catch (e: RuntimeException) {
+            Timber.e(e, "Start cover failed")
+            startCovered = false
+        }
+        previewShots(activity, enabled = true)      // (nach einem Update wieder Vorschaubilder – siehe [beforeUpdate])
+    }
+
+    /**
+     * (rs-1.0.54) Update wird installiert: Android beendet die App gleich. Kein Foto der jetzigen Seite mehr für das
+     * nächste Öffnen (ab Android 13) – sonst blitzte die alte Seite auf, bevor das Startbild kam.
+     */
+    fun beforeUpdate(activity: Activity) = main.post { previewShots(activity, enabled = false) }
+
+    /** Installation abgebrochen/gescheitert: Vorschaubilder wieder an. */
+    fun updateAborted(activity: Activity) = main.post { if (!resumeCover) previewShots(activity, enabled = true) }
+
+    // ---- (rs-1.0.54) Zurückkommen: das erste Bild erst, wenn die WebView ihren Inhalt hat ----
+    // Nach einer Weile im Hintergrund wirft die WebView ihr fertiges Bild weg. Beim Zurückwechseln zeichnete die App sofort –
+    // die WebView aber noch leer (dunkler Grund): Android blendete sein Foto der App in diesen Grund über, dann sprang der Inhalt
+    // herein (kurzes dunkles Blitzen). Jetzt wartet das erste Bild, bis die WebView meldet, dass ihr Inhalt fertig ist –
+    // so lange bleibt Androids Foto stehen, und es geht nahtlos weiter. Höchstens [GATE_MAX_MS].
+    private const val GATE_MAX_MS = 450L
+    private val gateHandler = Handler(Looper.getMainLooper())
+
+    fun holdFirstFrame(activity: Activity) {
+        if (active) return
+        val wv = webRef?.get() ?: return
+        if (!wv.isAttachedToWindow || wv.visibility != View.VISIBLE) return
+        val decor = activity.window.decorView
+        val gate = object : ViewTreeObserver.OnPreDrawListener {
+            var open = false
+            override fun onPreDraw(): Boolean = open
+        }
+        decor.viewTreeObserver.addOnPreDrawListener(gate)
+        val finish = Runnable {
+            if (gate.open) return@Runnable
+            gate.open = true
+            gateHandler.removeCallbacksAndMessages(null)
+            decor.viewTreeObserver.removeOnPreDrawListener(gate)
+            decor.invalidate()
+        }
+        gateHandler.postDelayed(finish, GATE_MAX_MS)
+        try {
+            wv.postVisualStateCallback(
+                SystemClock.uptimeMillis(),
+                object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        gateHandler.post(finish)
+                    }
+                },
+            )
+        } catch (e: RuntimeException) {
+            Timber.d(e, "Romeserver: WebView-Bild nicht abzuwarten")
+            finish.run()
+        }
+        gateOpen = finish
+    }
+
+    private var gateOpen: Runnable? = null
+
+    /** Seite geht wieder weg, bevor das Bild kam: Sperre auf jeden Fall lösen. */
+    fun releaseFirstFrame() {
+        gateOpen?.run()
+        gateOpen = null
+    }
+
     /** Android-Startbild geht – gleiche Fläche übernimmt. */
     fun takeOver(activity: Activity, provider: SplashScreenViewProvider) {
+        if (startCovered) {
+            // (rs-1.0.54) die Fläche liegt schon seit [coverAtStart] (oder ist schon an die Webseite übergeben) – nur das
+            // System-Startbild wegnehmen
+            startCovered = false
+            provider.remove()
+            return
+        }
         try {
             val decor = activity.window.decorView as ViewGroup
             val layer = View(activity).apply {
