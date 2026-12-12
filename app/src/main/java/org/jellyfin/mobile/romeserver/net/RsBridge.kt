@@ -80,6 +80,15 @@ object RsBridge {
         eval("window.__rsUpdate&&window.__rsUpdate(" + JSONObject.quote(json) + ")")
     }
 
+    /** App-Einstellungen neu an die Webseite (nach der Ordnerwahl für Downloads) */
+    fun pushAppPrefs() {
+        main.post {
+            val w = webRef?.get() ?: return@post
+            val json = org.jellyfin.mobile.romeserver.RsAppPrefs.json(w.context)
+            w.evaluateJavascript("window.__rsAppPrefs&&window.__rsAppPrefs(" + JSONObject.quote(json) + ")", null)
+        }
+    }
+
     fun pushState() {
         val json = statusJson().toString()
         eval("window.__rsConn&&window.__rsConn(" + JSONObject.quote(json) + ")")

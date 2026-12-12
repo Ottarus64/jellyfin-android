@@ -173,7 +173,7 @@ class RsConnectionBanner(private val activity: Activity, private val scope: Life
     }
 
     private companion object {
-        const val OFFLINE_DELAY_MS = 1_500L
+        const val OFFLINE_DELAY_MS = 800L
         const val SWITCH_SHOW_MS = 2_600L
     }
 }

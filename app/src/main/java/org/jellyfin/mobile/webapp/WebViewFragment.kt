@@ -578,7 +578,7 @@ private const val RELOAD_AFTER_COVER_MS = 60L
 @Volatile private var firstLoginReloaded = false
 
 // Romeserver: Wechsel zur Offline-Seite
-private const val OFFLINE_SWITCH_MS = 4_000L // so lange (nach geprüftem „offline“) bleibt die Seite noch stehen
+private const val OFFLINE_SWITCH_MS = 1_500L // so lange (nach geprüftem „offline“) bleibt die Seite noch stehen (war 4 s)
 private const val RESUME_SETTLE_MS = 1_500L // nach dem Zurückkommen: erst die frische Prüfung abwarten
 private const val OFFLINE_RECHECK_MS = 1_000L
 private const val OFFLINE_FADE_MS = 260L

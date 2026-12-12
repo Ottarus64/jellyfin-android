@@ -71,7 +71,7 @@ object RsConnection {
     const val API_PREFIX = "/__rsapi"
 
     private const val LOCAL_TIMEOUT_MS = 1_800L
-    private const val TAILSCALE_TIMEOUT_MS = 5_000L
+    private const val TAILSCALE_TIMEOUT_MS = 3_000L // (war 5 s: so lange stand die App bei ausgeschaltetem Server, bis „offline“ kam)
     private const val NETWORK_DEBOUNCE_MS = 450L
     private const val OFFLINE_RETRY_MS = 4_000L
     private const val OFFLINE_RETRY_MAX_MS = 15_000L

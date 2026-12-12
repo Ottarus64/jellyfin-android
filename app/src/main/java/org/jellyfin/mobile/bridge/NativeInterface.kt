@@ -311,6 +311,18 @@ class NativeInterface(private val context: Context) : KoinComponent {
         return true
     }
 
+    // ---- Romeserver: Einstellungen der App (in den Einstellungen der Webseite) ----
+    @JavascriptInterface
+    fun romeserverAppPrefs(): String = org.jellyfin.mobile.romeserver.RsAppPrefs.json(context)
+
+    @JavascriptInterface
+    fun romeserverAppPrefSet(key: String?, value: String?): Boolean = org.jellyfin.mobile.romeserver.RsAppPrefs.set(context, key, value)
+
+    @JavascriptInterface
+    fun romeserverPickStorage() {
+        emitEvent(ActivityEvent.PickStorage)
+    }
+
     @JavascriptInterface
     fun openDownloadManager() {
         emitEvent(ActivityEvent.OpenDownloads)

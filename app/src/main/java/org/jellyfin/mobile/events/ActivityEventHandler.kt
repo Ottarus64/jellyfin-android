@@ -108,6 +108,7 @@ class ActivityEventHandler(
                     bluetoothPermissionHelper.requestBluetoothPermissionIfNecessary()
                 }
             }
+            ActivityEvent.PickStorage -> rsPickStorage()
             ActivityEvent.OpenSettings -> {
                 supportFragmentManager.addFragment<SettingsFragment>()
             }

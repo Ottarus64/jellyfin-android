@@ -69,6 +69,20 @@ class MainActivity : AppCompatActivity() {
 
     private val orientationListener: OrientationEventListener by lazy { SmartOrientationListener(this) }
 
+    // Romeserver: Ordner für Downloads wählen (aus den Einstellungen der Webseite)
+    private val rsStoragePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
+        org.jellyfin.mobile.romeserver.RsAppPrefs.storagePicked(uri)
+    }
+
+    fun rsPickStorage() {
+        val sm: org.jellyfin.mobile.app.StorageManager = get()
+        try {
+            rsStoragePicker.launch(sm.getStorageLocation()?.uri ?: sm.defaultStorageLocation)
+        } catch (e: android.content.ActivityNotFoundException) {
+            timber.log.Timber.e(e, "Keine Ordnerwahl verfügbar")
+        }
+    }
+
     /**
      * Passes back press events onto the currently visible [Fragment] if it implements the [BackPressInterceptor] interface.
      *
