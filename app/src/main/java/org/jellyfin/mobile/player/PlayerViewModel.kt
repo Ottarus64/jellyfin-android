@@ -312,6 +312,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     fun load(jellyfinMediaSource: JellyfinMediaSource, exoMediaSource: MediaSource, playWhenReady: Boolean) {
         val player = playerOrNull ?: return
         org.jellyfin.mobile.romeserver.RsPlayerLog.add("Player lädt")
+        presetTracks(jellyfinMediaSource)
 
         player.setMediaSource(exoMediaSource)
         player.prepare()
@@ -332,6 +333,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
             viewModelScope.launch {
                 player.reportPlaybackStart(jellyfinMediaSource)
             }
+        }
+    }
+
+    /**
+     * Romeserver: gewünschte Ton- und Untertitelsprache schon VOR dem Start einstellen. Bisher startete der Player mit seinen
+     * eigenen Standardspuren und schaltete erst um, wenn er bereit war (selectInitialTracks) – man hörte kurz die falsche
+     * Tonspur, und der Wechsel ließ ihn noch einmal puffern. Die genaue Spur setzt selectInitialTracks danach wie bisher;
+     * stimmt sie schon, ändert sich dabei nichts mehr.
+     */
+    private fun presetTracks(source: JellyfinMediaSource) {
+        runCatching {
+            val audio = source.selectedAudioStream
+            val sub = source.selectedSubtitleStream
+            val lang = { s: String? -> s?.takeIf { it.isNotBlank() && !it.equals("und", true) } }
+            val noText = sub == null || sub.deliveryMethod == org.jellyfin.sdk.model.api.SubtitleDeliveryMethod.ENCODE
+            trackSelector.setParameters(
+                trackSelector.buildUponParameters()
+                    .clearOverrides()
+                    .setPreferredAudioLanguage(if (source.playMethod == PlayMethod.TRANSCODE) null else lang(audio?.language))
+                    .setPreferredTextLanguage(if (noText) null else lang(sub?.language))
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, noText)
+                    .build(),
+            )
+            org.jellyfin.mobile.romeserver.RsPlayerLog.add("Spuren vorab: Ton " + (lang(audio?.language) ?: "-") + ", UT " + (if (noText) "aus" else lang(sub?.language) ?: "?"))
         }
     }
 

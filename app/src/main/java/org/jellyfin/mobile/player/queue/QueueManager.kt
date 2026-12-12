@@ -286,19 +286,56 @@ class QueueManager(
             // Romeserver: läuft ein Intro, das Video danach schon jetzt beim Server vorbereiten
             if (isIntro(jellyfinMediaSource) && hasNext()) {
                 val nextId = currentQueue[currentQueueIndex + 1]
-                preResolved = nextId to viewModel.viewModelScope.async {
+                val job = viewModel.viewModelScope.async {
                     mediaSourceResolver.resolveMediaSource(
                         itemId = nextId,
                         deviceProfile = deviceProfile,
                         maxStreamingBitrate = maxStreamingBitrate,
                     )
                 }
+                preResolved = nextId to job
+                // (rs-1.0.52) Datei schon während des Intros anlesen: Anfang und Ende (dort liegt bei MKV das Inhaltsverzeichnis).
+                // Eine eingeschlafene Festplatte im Server wacht so schon jetzt auf, und die Stücke liegen beim Server bereit
+                viewModel.viewModelScope.launch { warmUp(runCatching { job.await().getOrNull() }.getOrNull()) }
             }
         }.onFailure { error ->
             // Should always be of this type, other errors are silently dropped
             return error as? PlayerException
         }
         return null
+    }
+
+    private suspend fun warmUp(source: RemoteJellyfinMediaSource?) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (source == null || source.playMethod != PlayMethod.DIRECT_PLAY || source.sourceInfo.protocol != MediaProtocol.FILE) return@withContext
+        val url = runCatching {
+            videosApi.getVideoStreamUrl(
+                itemId = source.itemId,
+                static = true,
+                playSessionId = source.playSessionId,
+                mediaSourceId = source.id,
+                deviceId = apiClient.deviceInfo.id,
+            )
+        }.getOrNull() ?: return@withContext
+        val factory: androidx.media3.datasource.DataSource.Factory = get()
+        val buf = ByteArray(64 * 1024)
+        val read = { pos: Long, len: Long ->
+            val ds = factory.createDataSource()
+            runCatching {
+                ds.open(androidx.media3.datasource.DataSpec.Builder().setUri(url).setPosition(pos).setLength(len).build())
+                var left = len
+                while (left > 0) {
+                    val n = ds.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                    if (n < 0) break
+                    left -= n
+                }
+            }
+            runCatching { ds.close() }
+        }
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        read(0L, WARM_HEAD)
+        val size = source.sourceInfo.size ?: -1L
+        if (size > WARM_HEAD * 4) read(size - WARM_TAIL, WARM_TAIL)
+        org.jellyfin.mobile.romeserver.RsPlayerLog.add("Datei angelesen (" + (android.os.SystemClock.elapsedRealtime() - t0) + " ms)")
     }
 
     /**
@@ -710,3 +747,6 @@ class QueueManager(
         private const val INTRO_LOOKUP_TIMEOUT_MS = 2500L
     }
 }
+
+private const val WARM_HEAD = 4L * 1024 * 1024
+private const val WARM_TAIL = 2L * 1024 * 1024
