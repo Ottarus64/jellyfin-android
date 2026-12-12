@@ -138,7 +138,7 @@ class WebViewFragment : Fragment(), BackPressInterceptor, JellyfinWebChromeClien
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                RsEdge.reset(view)
+                RsEdge.reset(view, url)
             }
 
             // Romeserver: Android beendet den Inhalt der WebView im Hintergrund manchmal (Speicher knapp). Ohne Behandlung

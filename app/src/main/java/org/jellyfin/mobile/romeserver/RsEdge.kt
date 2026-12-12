@@ -66,11 +66,21 @@ object RsEdge {
     }
 
     /** Neue Seite lädt: zurück auf „zwischen den Leisten“, bis sie sich wieder meldet */
-    fun reset(v: WebView) {
+    fun reset(v: WebView, url: String? = null) {
         if (!on) return
         // Die Meldung der neuen Seite kann vor diesem Rückruf ankommen (er läuft verzögert) – dann nicht wieder zurücksetzen
         if (SystemClock.uptimeMillis() - enabledAt < RACE_MS) return
+        // (rs-1.0.50) eigene Seite über den Vermittler der App (Neuladen, zurück aus „offline“, nach einem Absturz): sie meldet sich
+        // gleich wieder – vorher rutschte die Seite kurz unter die Statusleiste und wieder hinauf, das Startlogo hüpfte. Meldet sie
+        // sich nicht (Erweiterung fehlt), geht es nach ein paar Sekunden doch zurück.
+        if (url != null && url.startsWith("http://127.0.0.1:")) {
+            val since = SystemClock.uptimeMillis()
+            v.postDelayed({ if (on && enabledAt < since) { on = false; ViewCompat.requestApplyInsets(v) } }, LATE_MS)
+            return
+        }
         on = false
         v.post { ViewCompat.requestApplyInsets(v) }
     }
+
+    private const val LATE_MS = 5_000L
 }
