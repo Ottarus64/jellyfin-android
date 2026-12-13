@@ -69,7 +69,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val orientationListener: OrientationEventListener by lazy { SmartOrientationListener(this) }
+    private val orientationListener: OrientationEventListener by lazy { SmartOrientationListener(this, keepUiPortrait = true) }
 
     // Romeserver: Ordner für Downloads wählen (aus den Einstellungen der Webseite)
     private val rsStoragePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
